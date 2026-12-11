@@ -80,13 +80,25 @@
           <kbd class="hidden sm:inline font-mono-num text-[11px] opacity-70">⌘K</kbd>
         </button>
 
-        <!-- 宣纸昼 / 徽墨夜切换 -->
+        <!-- 四时画卷抽屉入口 -->
+        <button
+          type="button"
+          @click="$emit('openTheme')"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-serif-cn transition cursor-pointer hover:border-[var(--seal-red)] text-[var(--ink-secondary)]"
+          style="border-color: var(--line-hair);"
+          title="展开四时画卷 · 切换主题"
+        >
+          <Palette class="w-3.5 h-3.5 text-[var(--seal-red)]" />
+          <span class="hidden sm:inline">画卷</span>
+        </button>
+
+        <!-- 昼 / 夜一键速切 -->
         <button
           type="button"
           @click="toggleTheme()"
           class="p-2 rounded-md border transition cursor-pointer hover:border-[var(--line-strong)] text-[var(--ink-secondary)]"
           style="border-color: var(--line-hair);"
-          :title="isDark ? '切回宣纸昼境' : '切至徽墨夜境'"
+          :title="isDark ? '切回昼境画卷' : '切至徽墨夜境'"
         >
           <Sun v-if="isDark" class="w-4 h-4" />
           <Moon v-else class="w-4 h-4" />
@@ -143,12 +155,12 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { CloudSun, Feather, Menu, Moon, Search, Sun, X } from 'lucide-vue-next'
+import { CloudSun, Feather, Menu, Moon, Palette, Search, Sun, X } from 'lucide-vue-next'
 import { api } from '@/api'
 import { getLunarDetail } from '@/utils/lunar'
 import { isDark, toggleTheme } from '@/utils/theme'
 
-defineEmits<{ (e: 'openCmdk'): void }>()
+defineEmits<{ (e: 'openCmdk'): void; (e: 'openTheme'): void }>()
 
 const route = useRoute()
 const mobileOpen = ref(false)

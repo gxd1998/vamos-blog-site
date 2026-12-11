@@ -202,6 +202,30 @@ body {
   mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 82%, transparent 100%);
 }
 
+/* 四时画卷轻量微动效 */
+@keyframes season-drift-down {
+  0% { transform: translate(0, -16px) rotate(0deg); opacity: 0; }
+  12% { opacity: 0.65; }
+  88% { opacity: 0.45; }
+  100% { transform: translate(28px, 100vh) rotate(180deg); opacity: 0; }
+}
+
+@keyframes season-rain-fall {
+  0% { transform: translate(0, -24px); opacity: 0; }
+  18% { opacity: 0.34; }
+  88% { opacity: 0.22; }
+  100% { transform: translate(-28px, 100vh); opacity: 0; }
+}
+
+@keyframes season-firefly {
+  0%, 100% { transform: translate(0, 0) scale(0.9); opacity: 0.18; }
+  50% { transform: translate(14px, -18px) scale(1.25); opacity: 0.72; }
+}
+
+.season-fall { animation: season-drift-down linear infinite; }
+.season-rain { animation: season-rain-fall linear infinite; }
+.season-glow { animation: season-firefly ease-in-out infinite; }
+
 /* =========================================================
    书卷风 Markdown 排版（文章详情 & 文档阅读共用）
    ========================================================= */

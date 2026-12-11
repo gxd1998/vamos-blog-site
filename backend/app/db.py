@@ -131,6 +131,24 @@ CREATE TABLE IF NOT EXISTS novel_progress (
     updated_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
+-- ==================== 三期：四时画卷自定义主题 ====================
+CREATE TABLE IF NOT EXISTS custom_themes (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    name              TEXT    NOT NULL,
+    slug              TEXT    NOT NULL UNIQUE,
+    description       TEXT    NOT NULL DEFAULT '',
+    mode              TEXT    NOT NULL DEFAULT 'dark',  -- light / dark
+    bg_color          TEXT    NOT NULL DEFAULT '#131210',
+    accent_color      TEXT    NOT NULL DEFAULT '#c9a259',
+    sub_color         TEXT    NOT NULL DEFAULT '#6ca89b',
+    wallpaper_url     TEXT    NOT NULL DEFAULT '',
+    wallpaper_opacity REAL    NOT NULL DEFAULT 0.22,
+    fx_type           TEXT    NOT NULL DEFAULT 'glow',  -- none / snow / rain / leaf / glow
+    playlist_id       INTEGER REFERENCES music_playlists(id) ON DELETE SET NULL,
+    sort_order        INTEGER NOT NULL DEFAULT 0,
+    created_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
 CREATE INDEX IF NOT EXISTS idx_articles_category ON articles(category_id);
 CREATE INDEX IF NOT EXISTS idx_articles_status_visible ON articles(status, is_visible);
 CREATE INDEX IF NOT EXISTS idx_articles_created ON articles(created_at DESC);

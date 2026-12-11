@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.config import get_settings
 from app.db import init_db
-from app.routers import admin_blog, auth, blog, calendar, music, novel, weather
+from app.routers import admin_blog, auth, blog, calendar, music, novel, themes, weather
 from app.services.calendar_service import calendar_service
 from app.services.novel_service import novel_service
 from app.services.weather_service import weather_service
@@ -64,6 +64,7 @@ app.include_router(weather.router)
 app.include_router(calendar.router)
 app.include_router(music.router)
 app.include_router(novel.router)
+app.include_router(themes.router)
 
 app.mount("/uploads", StaticFiles(directory=str(settings.upload_path)), name="uploads")
 app.mount("/media/music", StaticFiles(directory=str(settings.music_path)), name="media-music")

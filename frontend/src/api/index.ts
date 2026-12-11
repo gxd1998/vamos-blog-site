@@ -137,6 +137,23 @@ export interface NovelJob {
   updated_at: string
 }
 
+export interface CustomTheme {
+  id: number
+  name: string
+  slug: string
+  description: string
+  mode: 'light' | 'dark'
+  bg_color: string
+  accent_color: string
+  sub_color: string
+  wallpaper_url: string
+  wallpaper_opacity: number
+  fx_type: 'none' | 'snow' | 'rain' | 'leaf' | 'glow'
+  playlist_id: number | null
+  playlist_name?: string | null
+  sort_order: number
+}
+
 async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(url, {
     credentials: 'include',
@@ -333,4 +350,13 @@ export const api = {
     request<{ deleted: boolean }>(`/api/novel/books/${encodeURIComponent(bookId)}`, {
       method: 'DELETE',
     }),
+
+  // 四时画卷自定义主题
+  themes: () => request<CustomTheme[]>('/api/themes'),
+  adminCreateTheme: (formData: FormData) =>
+    request<CustomTheme>('/api/admin/themes', { method: 'POST', body: formData }),
+  adminUpdateTheme: (id: number, formData: FormData) =>
+    request<CustomTheme>(`/api/admin/themes/${id}`, { method: 'PUT', body: formData }),
+  adminDeleteTheme: (id: number) =>
+    request<{ deleted: boolean }>(`/api/admin/themes/${id}`, { method: 'DELETE' }),
 }
