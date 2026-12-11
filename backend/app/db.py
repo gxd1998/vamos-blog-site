@@ -149,6 +149,37 @@ CREATE TABLE IF NOT EXISTS custom_themes (
     created_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
+-- ==================== 四期：阅历墙（书影音游手账） ====================
+CREATE TABLE IF NOT EXISTS chronicle_items (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    title         TEXT    NOT NULL,
+    category      TEXT    NOT NULL DEFAULT 'game',  -- game / anime / movie / book
+    status        TEXT    NOT NULL DEFAULT 'done',  -- want / doing / done
+    rating        INTEGER NOT NULL DEFAULT 5,       -- 0-5 朱砂小印
+    cover_url     TEXT    NOT NULL DEFAULT '',
+    creator       TEXT    NOT NULL DEFAULT '',      -- 导演 / 作者 / 开发商
+    review        TEXT    NOT NULL DEFAULT '',      -- 短评
+    finished_at   TEXT    NOT NULL DEFAULT '',      -- YYYY-MM-DD
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    updated_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+-- ==================== 四期：器物架（私人 Homelab 导航） ====================
+CREATE TABLE IF NOT EXISTS homelab_services (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    name          TEXT    NOT NULL,
+    url           TEXT    NOT NULL,
+    group_name    TEXT    NOT NULL DEFAULT '自建服务',
+    description   TEXT    NOT NULL DEFAULT '',
+    badge         TEXT    NOT NULL DEFAULT '器',
+    check_url     TEXT    NOT NULL DEFAULT '',
+    sort_order    INTEGER NOT NULL DEFAULT 0,
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_chronicle_cat_status ON chronicle_items(category, status);
+CREATE INDEX IF NOT EXISTS idx_homelab_sort ON homelab_services(group_name, sort_order, id);
+
 CREATE INDEX IF NOT EXISTS idx_articles_category ON articles(category_id);
 CREATE INDEX IF NOT EXISTS idx_articles_status_visible ON articles(status, is_visible);
 CREATE INDEX IF NOT EXISTS idx_articles_created ON articles(created_at DESC);

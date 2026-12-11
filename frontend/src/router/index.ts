@@ -69,6 +69,18 @@ const router = createRouter({
       meta: { title: '展卷阅读 · 藏书阁' },
     },
     {
+      path: '/chronicle',
+      name: 'Chronicle',
+      component: () => import('@/views/ChronicleView.vue'),
+      meta: { title: '阅历墙 · 一方隅' },
+    },
+    {
+      path: '/homelab',
+      name: 'Homelab',
+      component: () => import('@/views/HomelabView.vue'),
+      meta: { title: '器物架 · 一方隅' },
+    },
+    {
       path: '/admin',
       name: 'Admin',
       component: () => import('@/views/AdminView.vue'),

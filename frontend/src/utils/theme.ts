@@ -299,6 +299,12 @@ function applyScrollTheme(t: ScrollTheme) {
   for (const [k, v] of Object.entries(vars)) {
     root.style.setProperty(k, v)
   }
+
+  // 同步手机 PWA 状态栏颜色
+  const metaTheme = document.querySelector('meta[name="theme-color"]')
+  if (metaTheme) {
+    metaTheme.setAttribute('content', t.bg)
+  }
 }
 
 export function selectTheme(key: string, fromUser = true) {

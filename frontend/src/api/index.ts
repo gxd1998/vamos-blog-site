@@ -154,6 +154,47 @@ export interface CustomTheme {
   sort_order: number
 }
 
+export interface ChronicleItem {
+  id: number
+  title: string
+  category: 'game' | 'anime' | 'movie' | 'book'
+  status: 'want' | 'doing' | 'done'
+  rating: number
+  cover_url: string
+  creator: string
+  review: string
+  finished_at: string
+  created_at: string
+}
+
+export interface HomelabServiceItem {
+  id: number
+  name: string
+  url: string
+  group_name: string
+  description: string
+  badge: string
+  check_url: string
+  sort_order: number
+}
+
+export interface HomelabStats {
+  hostname: string
+  os: string
+  cpu_cores: number
+  load_avg: number[]
+  uptime_seconds: number
+  memory: { total_mb: number; used_mb: number; available_mb: number; percent: number }
+  disk: { total_gb: number; used_gb: number; free_gb: number; percent: number }
+}
+
+export interface HomelabPingResult {
+  id: number
+  online: boolean
+  status_code: number
+  latency_ms: number
+}
+
 async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(url, {
     credentials: 'include',
@@ -359,4 +400,39 @@ export const api = {
     request<CustomTheme>(`/api/admin/themes/${id}`, { method: 'PUT', body: formData }),
   adminDeleteTheme: (id: number) =>
     request<{ deleted: boolean }>(`/api/admin/themes/${id}`, { method: 'DELETE' }),
+
+  // 阅历墙
+  chronicleList: (params: Record<string, string | undefined> = {}) => {
+    const qs = new URLSearchParams()
+    Object.entries(params).forEach(([k, v]) => {
+      if (v) qs.set(k, v)
+    })
+    return request<{
+      items: ChronicleItem[]
+      stats: { total: number; by_category: Record<string, number>; by_status: Record<string, number> }
+    }>(`/api/chronicle?${qs.toString()}`)
+  },
+  adminCreateChronicle: (formData: FormData) =>
+    request<ChronicleItem>('/api/admin/chronicle', { method: 'POST', body: formData }),
+  adminUpdateChronicle: (id: number, formData: FormData) =>
+    request<ChronicleItem>(`/api/admin/chronicle/${id}`, { method: 'PUT', body: formData }),
+  adminDeleteChronicle: (id: number) =>
+    request<{ deleted: boolean }>(`/api/admin/chronicle/${id}`, { method: 'DELETE' }),
+
+  // 器物架（仅登录可见）
+  homelabStats: () => request<HomelabStats>('/api/admin/homelab/stats'),
+  homelabServices: () => request<HomelabServiceItem[]>('/api/admin/homelab/services'),
+  homelabCreateService: (payload: Omit<HomelabServiceItem, 'id'>) =>
+    request<HomelabServiceItem>('/api/admin/homelab/services', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  homelabUpdateService: (id: number, payload: Omit<HomelabServiceItem, 'id'>) =>
+    request<HomelabServiceItem>(`/api/admin/homelab/services/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  homelabDeleteService: (id: number) =>
+    request<{ deleted: boolean }>(`/api/admin/homelab/services/${id}`, { method: 'DELETE' }),
+  homelabPing: () => request<Record<string, HomelabPingResult>>('/api/admin/homelab/ping'),
 }

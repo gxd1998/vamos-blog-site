@@ -103,6 +103,8 @@ const quickNavs = [
   { to: '/docs', label: '文稿 · 双栏目录', desc: '文档阅读模式' },
   { to: '/music', label: '听雨 · 留声机', desc: '私藏音乐与歌词' },
   { to: '/novel', label: '藏书 · 小说书架', desc: '阅读与番茄追更' },
+  { to: '/chronicle', label: '阅历 · 书影音游', desc: '个人打分与短评' },
+  { to: '/homelab', label: '器物架 · Homelab', desc: '私人服务与探针（登录可见）' },
   { to: '/archive', label: '归档 · 编年录', desc: '按时间浏览' },
   { to: '/weather', label: '天象 · 实时天气', desc: '预报与 AI 简报' },
   { to: '/calendar', label: '时令 · 老黄历', desc: '农历与时辰宜忌' },

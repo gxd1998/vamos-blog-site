@@ -386,6 +386,13 @@
               <span>📖 藏书阁 · 追更书架</span>
               <span>进入 →</span>
             </router-link>
+            <router-link
+              to="/chronicle"
+              class="flex items-center justify-between py-1.5 text-[var(--ink-secondary)] hover:text-[var(--seal-red)] transition"
+            >
+              <span>🎬 阅历墙 · 书影音游</span>
+              <span>进入 →</span>
+            </router-link>
           </div>
         </div>
       </aside>

@@ -104,6 +104,17 @@
           <Moon v-else class="w-4 h-4" />
         </button>
 
+        <!-- 器物架（登录可见） -->
+        <router-link
+          v-if="isAdmin"
+          to="/homelab"
+          class="p-2 rounded-md border transition hover:border-[var(--celadon)] text-[var(--ink-secondary)]"
+          style="border-color: var(--line-hair);"
+          title="器物架 · 私人 Homelab 导航与探针"
+        >
+          <Server class="w-4 h-4 text-[var(--celadon)]" />
+        </router-link>
+
         <!-- 笔墨台（个人管理入口） -->
         <router-link
           to="/admin"
@@ -155,7 +166,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { CloudSun, Feather, Menu, Moon, Palette, Search, Sun, X } from 'lucide-vue-next'
+import { CloudSun, Feather, Menu, Moon, Palette, Search, Server, Sun, X } from 'lucide-vue-next'
 import { api } from '@/api'
 import { getLunarDetail } from '@/utils/lunar'
 import { isDark, toggleTheme } from '@/utils/theme'
@@ -174,6 +185,7 @@ const navItems = [
   { to: '/docs', label: '文稿' },
   { to: '/music', label: '听雨' },
   { to: '/novel', label: '藏书' },
+  { to: '/chronicle', label: '阅历' },
   { to: '/weather', label: '天象' },
   { to: '/calendar', label: '时令' },
 ]
