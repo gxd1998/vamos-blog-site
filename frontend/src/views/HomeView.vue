@@ -362,29 +362,31 @@
           </div>
         </router-link>
 
-        <!-- 二期雅集预留 -->
+        <!-- 方隅雅集入口（听雨 · 藏书） -->
         <div class="paper-card rounded-sm p-5 space-y-3">
           <div
             class="flex items-center justify-between pb-2.5 border-b text-xs font-serif-cn tracking-widest"
             style="border-color: var(--line-hair);"
           >
             <span class="text-[var(--ink-primary)] font-semibold">方隅雅集</span>
-            <span class="text-[var(--ink-faint)] font-mono-num">PHASE 2</span>
+            <span class="text-[var(--seal-red)] font-serif-cn">已启</span>
           </div>
-          <ul class="space-y-2.5 text-xs font-serif-cn text-[var(--ink-muted)]">
-            <li class="flex items-center justify-between">
-              <span>♪ 留声机 · 私藏歌单</span>
-              <span class="font-mono-num opacity-70">798 曲待迁</span>
-            </li>
-            <li class="flex items-center justify-between">
+          <div class="space-y-2 text-xs font-serif-cn">
+            <router-link
+              to="/music"
+              class="flex items-center justify-between py-1.5 text-[var(--ink-secondary)] hover:text-[var(--seal-red)] transition"
+            >
+              <span>♪ 听雨 · 留声机</span>
+              <span>进入 →</span>
+            </router-link>
+            <router-link
+              to="/novel"
+              class="flex items-center justify-between py-1.5 text-[var(--ink-secondary)] hover:text-[var(--seal-red)] transition"
+            >
               <span>📖 藏书阁 · 追更书架</span>
-              <span class="font-mono-num opacity-70">22 卷待迁</span>
-            </li>
-            <li class="flex items-center justify-between">
-              <span>🎨 四时画卷 · 主题换装</span>
-              <span class="font-mono-num opacity-70">6 境待迁</span>
-            </li>
-          </ul>
+              <span>进入 →</span>
+            </router-link>
+          </div>
         </div>
       </aside>
     </section>

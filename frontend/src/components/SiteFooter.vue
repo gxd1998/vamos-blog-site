@@ -7,8 +7,9 @@
       </div>
       <div class="flex items-center gap-4 font-mono-num">
         <router-link to="/docs" class="hover:text-[var(--ink-primary)] transition">文稿</router-link>
-        <router-link to="/weather" class="hover:text-[var(--ink-primary)] transition">天象</router-link>
-        <router-link to="/calendar" class="hover:text-[var(--ink-primary)] transition">时令</router-link>
+        <router-link to="/music" class="hover:text-[var(--ink-primary)] transition">听雨</router-link>
+        <router-link to="/novel" class="hover:text-[var(--ink-primary)] transition">藏书</router-link>
+        <router-link to="/archive" class="hover:text-[var(--ink-primary)] transition">归档</router-link>
         <router-link to="/admin" class="hover:text-[var(--ink-primary)] transition">笔墨台</router-link>
         <span class="opacity-50">© {{ year }} Vamos</span>
       </div>

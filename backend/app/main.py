@@ -10,8 +10,9 @@ from fastapi.staticfiles import StaticFiles
 
 from app.config import get_settings
 from app.db import init_db
-from app.routers import admin_blog, auth, blog, calendar, weather
+from app.routers import admin_blog, auth, blog, calendar, music, novel, weather
 from app.services.calendar_service import calendar_service
+from app.services.novel_service import novel_service
 from app.services.weather_service import weather_service
 
 logging.basicConfig(
@@ -23,7 +24,9 @@ logging.basicConfig(
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     await init_db()
+    novel_service.start_background_tasks()
     yield
+    await novel_service.stop_background_tasks()
     await weather_service.close()
     await calendar_service.close()
 
@@ -31,7 +34,7 @@ async def lifespan(_app: FastAPI):
 settings = get_settings()
 app = FastAPI(
     title="一方隅 · Vamos API",
-    version="2.0.0",
+    version="2.1.0",
     lifespan=lifespan,
     docs_url="/api/docs" if settings.app_env != "production" else None,
     redoc_url=None,
@@ -59,10 +62,18 @@ app.include_router(blog.router)
 app.include_router(admin_blog.router)
 app.include_router(weather.router)
 app.include_router(calendar.router)
+app.include_router(music.router)
+app.include_router(novel.router)
 
 app.mount("/uploads", StaticFiles(directory=str(settings.upload_path)), name="uploads")
+app.mount("/media/music", StaticFiles(directory=str(settings.music_path)), name="media-music")
+app.mount(
+    "/media/novel-covers",
+    StaticFiles(directory=str(settings.novel_cover_path)),
+    name="media-novel-covers",
+)
 
 
 @app.get("/api/health")
 async def health() -> dict[str, str]:
-    return {"status": "ok", "service": "vamos-v2", "version": "2.0.0"}
+    return {"status": "ok", "service": "vamos-v2", "version": "2.1.0"}

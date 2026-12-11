@@ -151,6 +151,57 @@ body {
   animation: ink-fade 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* 留声机黑胶旋转、唱针落臂与声波律动 */
+@keyframes vinyl-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.vinyl-rotating {
+  animation: vinyl-spin 22s linear infinite;
+}
+
+.vinyl-paused {
+  animation-play-state: paused;
+}
+
+.tonearm {
+  transform-origin: 82% 16%;
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tonearm-on {
+  transform: rotate(0deg);
+}
+
+.tonearm-off {
+  transform: rotate(-24deg);
+}
+
+@keyframes eq-bar {
+  0%, 100% { transform: scaleY(0.28); }
+  50% { transform: scaleY(1); }
+}
+
+.eq-1 { animation: eq-bar 1.05s ease-in-out infinite; transform-origin: bottom; }
+.eq-2 { animation: eq-bar 0.78s ease-in-out infinite 0.18s; transform-origin: bottom; }
+.eq-3 { animation: eq-bar 1.22s ease-in-out infinite 0.36s; transform-origin: bottom; }
+.eq-paused { animation-play-state: paused; transform: scaleY(0.35); }
+
+@keyframes ink-breathe {
+  0%, 100% { transform: scale(1); opacity: 0.24; }
+  50% { transform: scale(1.06); opacity: 0.40; }
+}
+
+.ink-halo {
+  animation: ink-breathe 6s ease-in-out infinite;
+}
+
+.lyric-mask {
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 82%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 82%, transparent 100%);
+}
+
 /* =========================================================
    书卷风 Markdown 排版（文章详情 & 文档阅读共用）
    ========================================================= */

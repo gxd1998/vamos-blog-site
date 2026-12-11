@@ -6,6 +6,7 @@
       <router-view />
     </div>
     <SiteFooter />
+    <MiniMusicPill />
     <CmdKPalette :open="cmdkOpen" @close="cmdkOpen = false" />
   </div>
 </template>
@@ -16,6 +17,7 @@ import InkLandscape from '@/components/InkLandscape.vue'
 import NavHeader from '@/components/NavHeader.vue'
 import SiteFooter from '@/components/SiteFooter.vue'
 import CmdKPalette from '@/components/CmdKPalette.vue'
+import MiniMusicPill from '@/components/MiniMusicPill.vue'
 
 const cmdkOpen = ref(false)
 

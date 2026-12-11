@@ -8,6 +8,7 @@ import aiosqlite
 from app.config import get_settings
 
 SCHEMA_SQL = """
+-- ==================== 一期：博客与文稿 ====================
 CREATE TABLE IF NOT EXISTS categories (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     name        TEXT    NOT NULL,
@@ -31,8 +32,8 @@ CREATE TABLE IF NOT EXISTS articles (
     cover_url   TEXT    NOT NULL DEFAULT '',
     category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
     is_top      INTEGER NOT NULL DEFAULT 0,
-    status      INTEGER NOT NULL DEFAULT 1,   -- 0=草稿 1=已发布
-    is_visible  INTEGER NOT NULL DEFAULT 1,   -- 0=仅自己可见 1=公开
+    status      INTEGER NOT NULL DEFAULT 1,
+    is_visible  INTEGER NOT NULL DEFAULT 1,
     view_count  INTEGER NOT NULL DEFAULT 0,
     like_count  INTEGER NOT NULL DEFAULT 0,
     created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
@@ -58,9 +59,84 @@ CREATE TABLE IF NOT EXISTS site_settings (
     updated_at  TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
+-- ==================== 二期：音乐留声机 ====================
+CREATE TABLE IF NOT EXISTS music_playlists (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT    NOT NULL,
+    description TEXT    NOT NULL DEFAULT '',
+    cover_url   TEXT    NOT NULL DEFAULT '',
+    sort_order  INTEGER NOT NULL DEFAULT 0,
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS music_tracks (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    playlist_id INTEGER NOT NULL REFERENCES music_playlists(id) ON DELETE CASCADE,
+    title       TEXT    NOT NULL,
+    artist      TEXT    NOT NULL DEFAULT '未知歌手',
+    album       TEXT    NOT NULL DEFAULT '',
+    cover_url   TEXT    NOT NULL DEFAULT '',
+    audio_url   TEXT    NOT NULL,
+    lrc_url     TEXT    NOT NULL DEFAULT '',
+    duration    INTEGER NOT NULL DEFAULT 0,
+    sort_order  INTEGER NOT NULL DEFAULT 0,
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+-- ==================== 二期：藏书阁小说 ====================
+CREATE TABLE IF NOT EXISTS novel_books (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    book_id         TEXT    NOT NULL UNIQUE,
+    title           TEXT    NOT NULL DEFAULT '',
+    author          TEXT    NOT NULL DEFAULT '',
+    description     TEXT    NOT NULL DEFAULT '',
+    cover_url       TEXT    NOT NULL DEFAULT '',
+    category        TEXT    NOT NULL DEFAULT '',
+    status          INTEGER NOT NULL DEFAULT 0,  -- 0=未知 1=连载 2=完结
+    word_count      INTEGER NOT NULL DEFAULT 0,
+    score           REAL    DEFAULT NULL,
+    chapters_count  INTEGER NOT NULL DEFAULT 0,
+    download_status TEXT    NOT NULL DEFAULT 'none', -- none/downloading/done/failed
+    file_path       TEXT    NOT NULL DEFAULT '',
+    file_format     TEXT    NOT NULL DEFAULT 'txt',
+    created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    updated_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS novel_chapters (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    book_id         INTEGER NOT NULL REFERENCES novel_books(id) ON DELETE CASCADE,
+    chapter_index   INTEGER NOT NULL,
+    title           TEXT    NOT NULL DEFAULT '',
+    word_count      INTEGER NOT NULL DEFAULT 0,
+    content         TEXT    NOT NULL DEFAULT '',
+    UNIQUE(book_id, chapter_index)
+);
+
+CREATE TABLE IF NOT EXISTS novel_jobs (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    book_id             INTEGER NOT NULL REFERENCES novel_books(id) ON DELETE CASCADE,
+    downloader_job_id   INTEGER DEFAULT NULL,
+    status              TEXT    NOT NULL DEFAULT 'queued', -- queued/running/done/failed/canceled
+    progress_percent    INTEGER NOT NULL DEFAULT 0,
+    message             TEXT    NOT NULL DEFAULT '',
+    created_at          TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    updated_at          TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS novel_progress (
+    book_id         INTEGER PRIMARY KEY REFERENCES novel_books(id) ON DELETE CASCADE,
+    chapter_index   INTEGER NOT NULL DEFAULT 1,
+    char_offset     INTEGER NOT NULL DEFAULT 0,
+    updated_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
 CREATE INDEX IF NOT EXISTS idx_articles_category ON articles(category_id);
 CREATE INDEX IF NOT EXISTS idx_articles_status_visible ON articles(status, is_visible);
 CREATE INDEX IF NOT EXISTS idx_articles_created ON articles(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_music_tracks_playlist ON music_tracks(playlist_id, sort_order, id);
+CREATE INDEX IF NOT EXISTS idx_novel_chapters_book ON novel_chapters(book_id, chapter_index);
+CREATE INDEX IF NOT EXISTS idx_novel_jobs_status ON novel_jobs(status, id);
 """
 
 
@@ -71,7 +147,7 @@ async def open_db() -> aiosqlite.Connection:
     await conn.execute("PRAGMA journal_mode=WAL;")
     await conn.execute("PRAGMA synchronous=NORMAL;")
     await conn.execute("PRAGMA foreign_keys=ON;")
-    await conn.execute("PRAGMA busy_timeout=5000;")
+    await conn.execute("PRAGMA busy_timeout=8000;")
     return conn
 
 
@@ -79,6 +155,13 @@ async def init_db() -> None:
     conn = await open_db()
     try:
         await conn.executescript(SCHEMA_SQL)
+        # 确保至少存在一个默认歌单
+        async with conn.execute("SELECT COUNT(*) AS cnt FROM music_playlists") as c:
+            if (await c.fetchone())["cnt"] == 0:
+                await conn.execute(
+                    "INSERT INTO music_playlists (name, description, sort_order) VALUES (?, ?, ?)",
+                    ("听雨独酌", "默认私藏歌单", 1),
+                )
         await conn.commit()
     finally:
         await conn.close()

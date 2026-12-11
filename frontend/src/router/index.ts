@@ -45,6 +45,30 @@ const router = createRouter({
       meta: { title: '时令老黄历 · 一方隅' },
     },
     {
+      path: '/music',
+      name: 'Music',
+      component: () => import('@/views/MusicView.vue'),
+      meta: { title: '听雨留声机 · 一方隅' },
+    },
+    {
+      path: '/novel',
+      name: 'NovelShelf',
+      component: () => import('@/views/NovelShelfView.vue'),
+      meta: { title: '藏书阁 · 一方隅' },
+    },
+    {
+      path: '/novel/book/:bookId',
+      name: 'NovelDetail',
+      component: () => import('@/views/NovelDetailView.vue'),
+      meta: { title: '书籍目录 · 藏书阁' },
+    },
+    {
+      path: '/novel/read/:bookId/:chapter(\\d+)?',
+      name: 'NovelRead',
+      component: () => import('@/views/NovelReadView.vue'),
+      meta: { title: '展卷阅读 · 藏书阁' },
+    },
+    {
       path: '/admin',
       name: 'Admin',
       component: () => import('@/views/AdminView.vue'),
@@ -58,6 +82,7 @@ const router = createRouter({
     { path: '/blog/archive', redirect: '/archive' },
     { path: '/blog/weather', redirect: '/weather' },
     { path: '/blog/calendar', redirect: '/calendar' },
+    { path: '/blog/music', redirect: '/music' },
     { path: '/login', redirect: '/admin' },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],

@@ -62,6 +62,81 @@ export interface DocsGroup {
   }[]
 }
 
+export interface MusicPlaylist {
+  id: number
+  name: string
+  description: string
+  cover_url: string
+  sort_order: number
+  track_count?: number
+  tracks?: MusicTrack[]
+}
+
+export interface MusicTrack {
+  id: number
+  playlist_id: number
+  title: string
+  artist: string
+  album: string
+  cover_url: string
+  audio_url: string
+  lrc_url: string
+  duration: number
+  sort_order: number
+  created_at?: string
+}
+
+export interface NovelBook {
+  id?: number
+  book_id: string
+  title: string
+  author: string
+  description: string
+  cover_url: string
+  category: string
+  status?: number
+  word_count: number
+  score?: number | null
+  chapters_count: number
+  download_status: string
+  file_path?: string
+  file_format?: string
+  progress_chapter?: number | null
+  progress_offset?: number | null
+  last_read_at?: string | null
+  in_shelf?: boolean
+  progress?: { chapter_index: number; char_offset: number } | null
+  updated_at?: string
+}
+
+export interface NovelChapterMeta {
+  id: number
+  chapter_index: number
+  title: string
+  word_count: number
+}
+
+export interface NovelChapterDetail extends NovelChapterMeta {
+  content: string
+  book_title: string
+  book_key: string
+  total_chapters: number
+  has_prev: boolean
+  has_next: boolean
+}
+
+export interface NovelJob {
+  id: number
+  book_id: number
+  book_title?: string
+  tomato_id?: string
+  status: string
+  progress_percent: number
+  message: string
+  created_at: string
+  updated_at: string
+}
+
 async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(url, {
     credentials: 'include',
@@ -179,4 +254,83 @@ export const api = {
     }),
   adminDeleteTag: (id: number) =>
     request<{ deleted: boolean }>(`/api/admin/tags/${id}`, { method: 'DELETE' }),
+
+  // 音乐留声机
+  musicPlaylists: () => request<MusicPlaylist[]>('/api/music/playlists'),
+  musicPlaylistDetail: (id: number) => request<MusicPlaylist>(`/api/music/playlists/${id}`),
+  musicTracks: (playlistId?: number) =>
+    request<MusicTrack[]>(
+      `/api/music/tracks${playlistId !== undefined ? `?playlist_id=${playlistId}` : ''}`
+    ),
+  adminCreatePlaylist: (payload: { name: string; description?: string; sort_order?: number }) =>
+    request<MusicPlaylist>('/api/admin/music/playlists', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  adminDeletePlaylist: (id: number) =>
+    request<{ deleted: boolean }>(`/api/admin/music/playlists/${id}`, { method: 'DELETE' }),
+  adminUploadMusic: (formData: FormData) =>
+    request<{ results: any[] }>('/api/admin/music/upload', {
+      method: 'POST',
+      body: formData,
+    }),
+  adminDeleteTrack: (id: number) =>
+    request<{ deleted: boolean }>(`/api/admin/music/tracks/${id}`, { method: 'DELETE' }),
+
+  // 小说藏书阁
+  novelHealth: () => request<{ healthy: boolean }>('/api/novel/health'),
+  novelBooks: (keyword?: string) =>
+    request<NovelBook[]>(
+      `/api/novel/books${keyword ? `?keyword=${encodeURIComponent(keyword)}` : ''}`
+    ),
+  novelSearch: (keyword: string) =>
+    request<NovelBook[]>(`/api/novel/search?keyword=${encodeURIComponent(keyword)}`),
+  novelBookDetail: (bookId: string) =>
+    request<NovelBook>(`/api/novel/books/${encodeURIComponent(bookId)}`),
+  novelDownload: (bookId: string) =>
+    request<{ book_id: string; job: NovelJob }>(
+      `/api/novel/books/${encodeURIComponent(bookId)}/download`,
+      { method: 'POST' }
+    ),
+  novelUpdateBook: (bookId: string) =>
+    request<{ updated: boolean; message: string; job?: NovelJob }>(
+      `/api/novel/books/${encodeURIComponent(bookId)}/update`,
+      { method: 'POST' }
+    ),
+  novelUpdateAll: () =>
+    request<{ submitted: number; up_to_date: number }>('/api/novel/books/update-all', {
+      method: 'POST',
+    }),
+  novelChapters: (bookId: string) =>
+    request<NovelChapterMeta[]>(`/api/novel/books/${encodeURIComponent(bookId)}/chapters`),
+  novelChapterContent: (bookId: string, index: number) =>
+    request<NovelChapterDetail>(
+      `/api/novel/books/${encodeURIComponent(bookId)}/chapters/${index}`
+    ),
+  novelGetProgress: (bookId: string) =>
+    request<{ chapter_index: number; char_offset: number } | null>(
+      `/api/novel/books/${encodeURIComponent(bookId)}/progress`
+    ),
+  novelSaveProgress: (bookId: string, chapter_index: number, char_offset = 0) =>
+    request<{ saved: boolean }>(`/api/novel/books/${encodeURIComponent(bookId)}/progress`, {
+      method: 'POST',
+      body: JSON.stringify({ chapter_index, char_offset }),
+    }),
+  novelJobs: () => request<NovelJob[]>('/api/novel/jobs'),
+  novelClearFailedJobs: () =>
+    request<{ deleted: number }>('/api/novel/jobs/failed', { method: 'DELETE' }),
+  novelImportLocal: (formData: FormData) =>
+    request<{ id: number; book_id: string; title: string; chapters_count: number }>(
+      '/api/novel/import',
+      { method: 'POST', body: formData }
+    ),
+  novelReparse: (bookId: string) =>
+    request<{ reparsed: boolean; chapters_count: number }>(
+      `/api/novel/books/${encodeURIComponent(bookId)}/reparse`,
+      { method: 'POST' }
+    ),
+  novelDeleteBook: (bookId: string) =>
+    request<{ deleted: boolean }>(`/api/novel/books/${encodeURIComponent(bookId)}`, {
+      method: 'DELETE',
+    }),
 }

@@ -160,7 +160,8 @@ const lunarToday = computed(() => getLunarDetail(new Date()))
 const navItems = [
   { to: '/', label: '卷首' },
   { to: '/docs', label: '文稿' },
-  { to: '/archive', label: '归档' },
+  { to: '/music', label: '听雨' },
+  { to: '/novel', label: '藏书' },
   { to: '/weather', label: '天象' },
   { to: '/calendar', label: '时令' },
 ]
