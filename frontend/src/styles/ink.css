@@ -1,0 +1,335 @@
+@import "tailwindcss";
+
+/* =========================================================
+   一方隅 · 新中式纸墨杂志 × 水墨画意境设计令牌
+   昼：手工宣纸 (#F6F2E9) + 浓松烟墨 + 朱砂印泥 + 远山青黛
+   夜：松烟徽墨 (#131210) + 月白宣纸 + 暖朱砂 + 夜青黛
+   ========================================================= */
+
+:root {
+  --bg-paper: #f6f2e9;
+  --bg-paper-deep: #ede7d9;
+  --bg-card: rgba(255, 253, 248, 0.78);
+  --bg-card-solid: #fcfaf4;
+  --bg-nav: rgba(246, 242, 233, 0.84);
+  --ink-primary: #1c1a17;
+  --ink-secondary: #4a453d;
+  --ink-muted: #7f786c;
+  --ink-faint: #a79f91;
+  --line-hair: rgba(38, 33, 26, 0.12);
+  --line-strong: rgba(38, 33, 26, 0.28);
+  --seal-red: #b53526;
+  --seal-red-hover: #96291c;
+  --seal-red-soft: rgba(181, 53, 38, 0.09);
+  --celadon: #3a6860;
+  --celadon-soft: rgba(58, 104, 96, 0.10);
+  --code-bg: rgba(34, 30, 24, 0.055);
+  --shadow-paper: 0 10px 34px -14px rgba(34, 28, 18, 0.12);
+  --paper-dot-a: rgba(110, 88, 60, 0.055);
+  --paper-dot-b: rgba(110, 88, 60, 0.032);
+}
+
+html.dark {
+  --bg-paper: #131210;
+  --bg-paper-deep: #1b1916;
+  --bg-card: rgba(26, 24, 21, 0.78);
+  --bg-card-solid: #1c1a17;
+  --bg-nav: rgba(19, 18, 16, 0.84);
+  --ink-primary: #ece5d8;
+  --ink-secondary: #c7beb0;
+  --ink-muted: #8f8679;
+  --ink-faint: #625b50;
+  --line-hair: rgba(236, 229, 216, 0.11);
+  --line-strong: rgba(236, 229, 216, 0.25);
+  --seal-red: #d45240;
+  --seal-red-hover: #e36553;
+  --seal-red-soft: rgba(212, 82, 64, 0.14);
+  --celadon: #6ca89b;
+  --celadon-soft: rgba(108, 168, 155, 0.13);
+  --code-bg: rgba(255, 250, 240, 0.06);
+  --shadow-paper: 0 14px 40px -16px rgba(0, 0, 0, 0.55);
+  --paper-dot-a: rgba(236, 226, 206, 0.04);
+  --paper-dot-b: rgba(236, 226, 206, 0.02);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  background-color: var(--bg-paper);
+  color: var(--ink-primary);
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background-color: var(--bg-paper);
+  background-image:
+    radial-gradient(var(--paper-dot-a) 1px, transparent 0),
+    radial-gradient(var(--paper-dot-b) 1px, transparent 0);
+  background-size: 26px 26px;
+  background-position: 0 0, 13px 13px;
+  color: var(--ink-primary);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 0.35s ease, color 0.35s ease;
+}
+
+.font-serif-cn {
+  font-family: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", Georgia, serif;
+}
+
+.font-mono-num {
+  font-family: "JetBrains Mono", "SF Mono", "Cascadia Code", Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.writing-vertical {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+}
+
+/* 宣纸卡片表面 */
+.paper-card {
+  background: var(--bg-card);
+  border: 1px solid var(--line-hair);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--shadow-paper);
+  transition: border-color 0.25s ease, background-color 0.35s ease, transform 0.25s ease;
+}
+
+.paper-card-hover:hover {
+  border-color: var(--line-strong);
+}
+
+/* 朱砂印章 */
+.ink-seal {
+  background: var(--seal-red);
+  color: #f7f4ee;
+  box-shadow:
+    inset 0 0 0 1px rgba(247, 244, 238, 0.28),
+    0 2px 8px rgba(181, 53, 38, 0.24);
+  letter-spacing: 0.08em;
+}
+
+.ink-seal:hover {
+  background: var(--seal-red-hover);
+}
+
+/* 水墨雾气慢飘动效 */
+@keyframes mist-drift {
+  0%, 100% { transform: translateX(0px) translateY(0px); opacity: 0.65; }
+  50% { transform: translateX(18px) translateY(-4px); opacity: 0.85; }
+}
+
+@keyframes bird-glide {
+  0%, 100% { transform: translate(0px, 0px); }
+  50% { transform: translate(10px, -6px); }
+}
+
+.ink-mist {
+  animation: mist-drift 18s ease-in-out infinite;
+}
+
+.ink-mist-slow {
+  animation: mist-drift 26s ease-in-out infinite reverse;
+}
+
+.ink-birds {
+  animation: bird-glide 14s ease-in-out infinite;
+}
+
+/* 墨韵渐显 */
+@keyframes ink-fade {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.ink-enter {
+  animation: ink-fade 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* =========================================================
+   书卷风 Markdown 排版（文章详情 & 文档阅读共用）
+   ========================================================= */
+.ink-prose {
+  color: var(--ink-secondary);
+  font-size: 16px;
+  line-height: 1.9;
+  word-break: break-word;
+}
+
+.ink-prose h1,
+.ink-prose h2,
+.ink-prose h3,
+.ink-prose h4 {
+  color: var(--ink-primary);
+  font-family: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", Georgia, serif;
+  font-weight: 700;
+  line-height: 1.4;
+  scroll-margin-top: 84px;
+}
+
+.ink-prose h1 {
+  font-size: 1.75rem;
+  margin: 2rem 0 1rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--line-hair);
+}
+
+.ink-prose h2 {
+  font-size: 1.4rem;
+  margin: 2rem 0 0.85rem;
+  padding-left: 0.75rem;
+  border-left: 3px solid var(--seal-red);
+}
+
+.ink-prose h3 {
+  font-size: 1.15rem;
+  margin: 1.5rem 0 0.6rem;
+}
+
+.ink-prose p {
+  margin: 1rem 0;
+}
+
+.ink-prose a {
+  color: var(--seal-red);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-color: rgba(181, 53, 38, 0.35);
+}
+
+.ink-prose a:hover {
+  text-decoration-color: var(--seal-red);
+}
+
+.ink-prose blockquote {
+  margin: 1.35rem 0;
+  padding: 0.85rem 1.2rem;
+  border-left: 2.5px solid var(--celadon);
+  background: var(--celadon-soft);
+  color: var(--ink-secondary);
+  font-family: "Songti SC", "STSong", "Noto Serif CJK SC", Georgia, serif;
+}
+
+.ink-prose blockquote p {
+  margin: 0.25rem 0;
+}
+
+.ink-prose ul,
+.ink-prose ol {
+  margin: 0.9rem 0;
+  padding-left: 1.5rem;
+}
+
+.ink-prose ul {
+  list-style-type: disc;
+}
+
+.ink-prose ol {
+  list-style-type: decimal;
+}
+
+.ink-prose li {
+  margin: 0.35rem 0;
+}
+
+.ink-prose code:not(pre code) {
+  font-family: "JetBrains Mono", "SF Mono", Consolas, monospace;
+  font-size: 0.86em;
+  padding: 0.16em 0.42em;
+  border-radius: 3px;
+  background: var(--code-bg);
+  color: var(--seal-red);
+}
+
+.ink-prose .code-block-wrap {
+  position: relative;
+  margin: 1.25rem 0;
+  border-radius: 6px;
+  border: 1px solid var(--line-hair);
+  background: #1b1a18;
+  color: #e6dfd3;
+  overflow: hidden;
+}
+
+.ink-prose .code-block-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.45rem 0.9rem;
+  font-size: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  color: #a49c8f;
+}
+
+.ink-prose .code-copy-btn {
+  padding: 2px 8px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: transparent;
+  color: #d6cec1;
+  cursor: pointer;
+  font-size: 12px;
+  transition: background-color 0.2s;
+}
+
+.ink-prose .code-copy-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.ink-prose pre {
+  margin: 0;
+  padding: 1rem 1.1rem;
+  overflow-x: auto;
+  font-size: 13.5px;
+  line-height: 1.65;
+  font-family: "JetBrains Mono", "SF Mono", Consolas, monospace;
+}
+
+.ink-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.25rem 0;
+  font-size: 14px;
+}
+
+.ink-prose th,
+.ink-prose td {
+  padding: 0.6rem 0.85rem;
+  border: 1px solid var(--line-hair);
+  text-align: left;
+}
+
+.ink-prose th {
+  background: var(--code-bg);
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+
+.ink-prose img {
+  max-width: 100%;
+  border-radius: 4px;
+  border: 1px solid var(--line-hair);
+  margin: 1.25rem auto;
+  display: block;
+  cursor: zoom-in;
+}
+
+.ink-prose hr {
+  border: none;
+  border-top: 1px dashed var(--line-strong);
+  margin: 2rem 0;
+}
+
+/* highlight.js 暗色宣墨语法着色 */
+.hljs-keyword, .hljs-selector-tag { color: #e28675; }
+.hljs-string, .hljs-attr { color: #9ec5a8; }
+.hljs-number, .hljs-literal { color: #e0b974; }
+.hljs-title, .hljs-function { color: #8cb7d9; }
+.hljs-comment, .hljs-quote { color: #7d766b; font-style: italic; }
+.hljs-built_in, .hljs-type { color: #c7a4d6; }
