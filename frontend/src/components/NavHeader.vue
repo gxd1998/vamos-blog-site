@@ -178,6 +178,7 @@ import { CloudSun, Feather, Menu, Moon, Palette, Search, Server, Sun, X } from '
 import { api } from '@/api'
 import { getLunarDetail } from '@/utils/lunar'
 import { isDark, toggleTheme } from '@/utils/theme'
+import { resolveDefaultCity } from '@/utils/weatherCity'
 
 defineEmits<{ (e: 'openCmdk'): void; (e: 'openTheme'): void }>()
 
@@ -220,12 +221,11 @@ onMounted(async () => {
   }).catch(() => {})
 
   try {
-    const savedCity = localStorage.getItem('vamos-weather-city')
-    const parsed = savedCity ? JSON.parse(savedCity) : { id: '101020100', name: '上海' }
-    const res = await api.weatherNow(parsed.id || '101020100')
+    const cityObj = await resolveDefaultCity()
+    const res = await api.weatherNow(cityObj.id)
     if (res.data?.now) {
       weatherBrief.value = {
-        city: parsed.name || '上海',
+        city: cityObj.name,
         temp: res.data.now.temp,
         text: res.data.now.text,
       }

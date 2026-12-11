@@ -309,7 +309,7 @@
             style="border-color: var(--line-hair);"
           >
             <span class="text-[var(--ink-primary)] font-semibold">今日天象</span>
-            <span class="text-[var(--celadon)]">{{ weather?.city || '上海' }} →</span>
+            <span class="text-[var(--celadon)]">{{ weather?.city || '巩义' }} →</span>
           </div>
 
           <div v-if="weather" class="space-y-2.5">
@@ -405,6 +405,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { RefreshCw, Search } from 'lucide-vue-next'
 import { api, type ArticleItem, type Category, type Poem } from '@/api'
 import { formatDateISO, getLunarDetail } from '@/utils/lunar'
+import { getMinutelyLocationParam, resolveDefaultCity } from '@/utils/weatherCity'
 
 const now = new Date()
 const lunar = computed(() => getLunarDetail(now))
@@ -483,20 +484,19 @@ onMounted(async () => {
   api.categories().then((c) => (categories.value = c)).catch(() => {})
   loadArticles(1)
 
-  // 加载天气与 AI 提醒
+  // 加载天气与 AI 提醒（首次按 IP 定位，失败兜底巩义）
   try {
-    const savedCity = localStorage.getItem('vamos-weather-city')
-    const cityObj = savedCity ? JSON.parse(savedCity) : { id: '101020100', name: '上海' }
+    const cityObj = await resolveDefaultCity()
     const [nowRes, minRes] = await Promise.allSettled([
-      api.weatherNow(cityObj.id || '101020100'),
-      api.weatherMinutely(cityObj.id || '101020100'),
+      api.weatherNow(cityObj.id),
+      api.weatherMinutely(getMinutelyLocationParam(cityObj)),
     ])
     if (nowRes.status === 'fulfilled' && nowRes.value.data?.now) {
       const n = nowRes.value.data.now
       const summary =
         minRes.status === 'fulfilled' ? minRes.value.data?.summary || '' : ''
       weather.value = {
-        city: cityObj.name || '上海',
+        city: cityObj.name,
         temp: n.temp,
         text: n.text,
         feelsLike: n.feelsLike,

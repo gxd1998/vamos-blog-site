@@ -11,15 +11,15 @@
         </h1>
       </div>
 
-      <!-- 城市搜索 -->
-      <div class="relative w-full sm:w-64">
+      <!-- 城市搜索与 IP 定位 -->
+      <div class="relative w-full sm:w-80">
         <div class="flex items-center gap-1.5">
           <div class="relative flex-1">
             <Search class="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]" />
             <input
               v-model="cityQuery"
               type="text"
-              placeholder="搜索切换城市（如：杭州）"
+              placeholder="搜索切换城市（如：郑州）"
               class="w-full pl-8 pr-3 py-1.5 text-xs rounded-sm border bg-transparent outline-none focus:border-[var(--seal-red)]"
               style="border-color: var(--line-strong);"
               @keyup.enter="searchCity"
@@ -31,6 +31,16 @@
             class="px-3 py-1.5 rounded-sm text-xs font-serif-cn ink-seal cursor-pointer shrink-0"
           >
             寻城
+          </button>
+          <button
+            type="button"
+            @click="relocateByIp"
+            :disabled="locating"
+            class="px-2.5 py-1.5 rounded-sm text-xs font-serif-cn border cursor-pointer shrink-0 hover:border-[var(--celadon)] disabled:opacity-50"
+            style="border-color: var(--line-strong); color: var(--ink-secondary);"
+            title="按当前 IP 重新定位城市"
+          >
+            {{ locating ? '定位中…' : 'IP定位' }}
           </button>
         </div>
 
@@ -247,28 +257,29 @@ import { onMounted, ref } from 'vue'
 import { AlertTriangle, Search, Sunrise, Sunset } from 'lucide-vue-next'
 import { api } from '@/api'
 import { formatDateISO } from '@/utils/lunar'
+import {
+  DEFAULT_FALLBACK_CITY,
+  getMinutelyLocationParam,
+  locateCityByIp,
+  resolveDefaultCity,
+  saveSelectedCity,
+  type WeatherCity,
+} from '@/utils/weatherCity'
 
-interface CityOption {
-  id: string
-  name: string
-  adm1?: string
-  adm2?: string
-}
-
-const presetCities: CityOption[] = [
-  { id: '101020100', name: '上海' },
-  { id: '101010100', name: '北京' },
-  { id: '101210101', name: '杭州' },
-  { id: '101280101', name: '广州' },
-  { id: '101280601', name: '深圳' },
-  { id: '101270101', name: '成都' },
+const presetCities: WeatherCity[] = [
+  DEFAULT_FALLBACK_CITY,
+  { id: '101180101', name: '郑州', lon: '113.66', lat: '34.75' },
+  { id: '101010100', name: '北京', lon: '116.41', lat: '39.90' },
+  { id: '101020100', name: '上海', lon: '121.47', lat: '31.23' },
+  { id: '101210101', name: '杭州', lon: '120.15', lat: '30.28' },
+  { id: '101280601', name: '深圳', lon: '114.05', lat: '22.54' },
 ]
 
 const todayDate = formatDateISO(new Date())
-const saved = localStorage.getItem('vamos-weather-city')
-const city = ref<CityOption>(saved ? JSON.parse(saved) : presetCities[0])
+const city = ref<WeatherCity>(DEFAULT_FALLBACK_CITY)
 const cityQuery = ref('')
-const cityResults = ref<CityOption[]>([])
+const cityResults = ref<WeatherCity[]>([])
+const locating = ref(false)
 
 const loading = ref(true)
 const errorMsg = ref('')
@@ -291,6 +302,7 @@ async function loadWeather() {
   loading.value = true
   errorMsg.value = ''
   const loc = city.value.id
+  const minutelyLoc = getMinutelyLocationParam(city.value)
   try {
     const mainRes = await api.weatherNow(loc)
     nowData.value = mainRes.data?.now || null
@@ -298,7 +310,7 @@ async function loadWeather() {
 
     const [hRes, mRes, wRes, aRes, iRes] = await Promise.allSettled([
       api.weatherHourly(loc),
-      api.weatherMinutely(loc),
+      api.weatherMinutely(minutelyLoc),
       api.weatherWarnings(loc),
       api.weatherAstronomy(loc, todayDate),
       api.weatherIndices(loc),
@@ -332,13 +344,26 @@ async function searchCity() {
   }
 }
 
-function pickCity(c: CityOption) {
-  city.value = { id: c.id, name: c.name }
-  localStorage.setItem('vamos-weather-city', JSON.stringify(city.value))
+function pickCity(c: WeatherCity) {
+  city.value = { id: c.id, name: c.name, adm1: c.adm1, adm2: c.adm2, lon: c.lon, lat: c.lat }
+  saveSelectedCity(city.value)
   cityResults.value = []
   cityQuery.value = ''
   loadWeather()
 }
 
-onMounted(loadWeather)
+async function relocateByIp() {
+  locating.value = true
+  try {
+    city.value = await locateCityByIp(true)
+    await loadWeather()
+  } finally {
+    locating.value = false
+  }
+}
+
+onMounted(async () => {
+  city.value = await resolveDefaultCity()
+  await loadWeather()
+})
 </script>

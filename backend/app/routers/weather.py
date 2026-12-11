@@ -2,8 +2,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request
 
+from app.deps import get_client_ip
 from app.services.weather_service import weather_service
 
 router = APIRouter(prefix="/api/weather", tags=["weather"])
@@ -53,3 +54,9 @@ async def weather_indices(
 @router.get("/city/search")
 async def weather_city_search(keyword: str = Query(..., min_length=1)) -> dict[str, Any]:
     return _ok(await weather_service.search_city(keyword))
+
+
+@router.get("/locate")
+async def weather_locate(request: Request, ip: str | None = Query(None)) -> dict[str, Any]:
+    target_ip = (ip or "").strip() or get_client_ip(request)
+    return _ok(await weather_service.locate_by_ip(target_ip))

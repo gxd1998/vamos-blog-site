@@ -263,6 +263,11 @@ export const api = {
     request<{ code: number; data: any }>(`/api/weather/indices?location=${encodeURIComponent(location)}`),
   weatherSearchCity: (keyword: string) =>
     request<{ code: number; data: any[] }>(`/api/weather/city/search?keyword=${encodeURIComponent(keyword)}`),
+  weatherLocate: () =>
+    request<{
+      code: number
+      data: { id: string; name: string; adm1?: string; adm2?: string; lon?: string; lat?: string; source?: string }
+    }>('/api/weather/locate'),
 
   // 老黄历
   calendarDaily: (date?: string) =>

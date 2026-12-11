@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ipaddress
 import logging
 from datetime import datetime
 from typing import Any
@@ -11,6 +12,16 @@ from app.cache import app_cache
 from app.config import get_settings
 
 logger = logging.getLogger(__name__)
+
+DEFAULT_FALLBACK_CITY: dict[str, Any] = {
+    "id": "101180102",
+    "name": "巩义",
+    "adm1": "河南省",
+    "adm2": "郑州",
+    "lon": "112.98",
+    "lat": "34.75",
+    "source": "fallback",
+}
 
 
 class WeatherService:
@@ -251,6 +262,93 @@ class WeatherService:
         if cities:
             app_cache.set(cache_key, cities, 86400)
         return cities
+
+    @staticmethod
+    def _is_public_ip(ip: str) -> bool:
+        try:
+            addr = ipaddress.ip_address(ip.strip())
+            return addr.is_global
+        except ValueError:
+            return False
+
+    async def _lookup_ip_geo(self, ip: str) -> tuple[str | None, str | None]:
+        """返回 (优先查和风的 location 关键字或经纬度, 人类可读城市名)。"""
+        # 1. 国内最快：pconline
+        try:
+            resp = await self._client.get(
+                "https://whois.pconline.com.cn/ipJson.jsp",
+                params={"ip": ip, "json": "true"},
+                timeout=3.5,
+            )
+            if resp.status_code == 200:
+                text = resp.content.decode("gb18030", errors="replace").strip()
+                import json
+
+                data = json.loads(text)
+                region = str(data.get("region") or "").strip()
+                city = str(data.get("city") or "").strip()
+                pro = str(data.get("pro") or "").strip()
+                candidate = region or city or pro
+                if candidate:
+                    clean = candidate.rstrip("市县区省")
+                    return clean or candidate, candidate
+        except Exception as exc:
+            logger.debug("pconline IP 定位跳过 (%s): %s", ip, exc)
+
+        # 2. 备用：ip-api（全球通用，带经纬度）
+        try:
+            resp = await self._client.get(
+                f"http://ip-api.com/json/{ip}",
+                params={"lang": "zh-CN", "fields": "status,regionName,city,lat,lon"},
+                timeout=3.5,
+            )
+            data = resp.json()
+            if data.get("status") == "success":
+                lon, lat = data.get("lon"), data.get("lat")
+                city = str(data.get("city") or data.get("regionName") or "").strip()
+                if lon is not None and lat is not None:
+                    return f"{float(lon):.2f},{float(lat):.2f}", city
+                if city:
+                    return city.rstrip("市"), city
+        except Exception as exc:
+            logger.debug("ip-api IP 定位跳过 (%s): %s", ip, exc)
+
+        return None, None
+
+    async def locate_by_ip(self, ip: str) -> dict[str, Any]:
+        """根据来访 IP 定位和风城市；若无法定位或为内网 IP，兜底返回河南省郑州市巩义市。"""
+        if not ip or not self._is_public_ip(ip):
+            return {**DEFAULT_FALLBACK_CITY, "ip": ip}
+
+        cache_key = f"weather:ip_locate:{ip}"
+        cached = app_cache.get(cache_key)
+        if cached is not None:
+            return cached
+
+        query_loc, _label = await self._lookup_ip_geo(ip)
+        if query_loc:
+            try:
+                cities = await self.search_city(query_loc)
+                if cities:
+                    top = cities[0]
+                    result = {
+                        "id": str(top.get("id") or DEFAULT_FALLBACK_CITY["id"]),
+                        "name": str(top.get("name") or DEFAULT_FALLBACK_CITY["name"]),
+                        "adm1": str(top.get("adm1") or ""),
+                        "adm2": str(top.get("adm2") or ""),
+                        "lon": str(top.get("lon") or ""),
+                        "lat": str(top.get("lat") or ""),
+                        "ip": ip,
+                        "source": "ip",
+                    }
+                    app_cache.set(cache_key, result, 86400)
+                    return result
+            except Exception as exc:
+                logger.warning("IP 城市转和风 ID 失败 (%s -> %s): %s", ip, query_loc, exc)
+
+        fallback = {**DEFAULT_FALLBACK_CITY, "ip": ip}
+        app_cache.set(cache_key, fallback, 1800)
+        return fallback
 
 
 weather_service = WeatherService()
