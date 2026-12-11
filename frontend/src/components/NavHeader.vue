@@ -3,63 +3,63 @@
     class="sticky top-0 z-30 border-b transition-colors duration-300"
     style="background: var(--bg-nav); border-color: var(--line-hair); backdrop-filter: blur(14px);"
   >
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-      <!-- 左侧：朱砂方印 + 站名 -->
-      <div class="flex items-center gap-3 min-w-0">
-        <router-link to="/" class="flex items-center gap-2.5 group shrink-0">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <!-- 左侧：朱砂方印 + 站名 + 超宽屏天气徽章 -->
+      <div class="flex items-center gap-3 shrink-0">
+        <router-link to="/" class="flex items-center gap-2.5 group shrink-0 whitespace-nowrap">
           <span
-            class="ink-seal w-8 h-8 rounded-[4px] flex items-center justify-center font-serif-cn font-bold text-xs transition-transform duration-200 group-hover:scale-105"
+            class="ink-seal w-8 h-8 rounded-[4px] flex items-center justify-center font-serif-cn font-bold text-xs transition-transform duration-200 group-hover:scale-105 shrink-0"
           >
             方隅
           </span>
           <div class="leading-tight">
-            <div class="font-serif-cn text-base sm:text-lg font-bold tracking-[0.22em] text-[var(--ink-primary)]">
+            <div class="font-serif-cn text-base sm:text-lg font-bold tracking-[0.2em] text-[var(--ink-primary)] whitespace-nowrap">
               一方隅
             </div>
-            <div class="hidden sm:block text-[11px] tracking-widest uppercase text-[var(--ink-muted)] font-mono-num">
+            <div class="hidden xl:block text-[10px] tracking-widest uppercase text-[var(--ink-muted)] font-mono-num whitespace-nowrap">
               Vamos · Ink & Notes
             </div>
           </div>
         </router-link>
 
-        <!-- 紧凑天气徽章 -->
+        <!-- 紧凑天气徽章（超宽屏展示，避免挤压主导航） -->
         <router-link
           to="/weather"
           v-if="weatherBrief"
-          class="hidden lg:inline-flex items-center gap-1.5 ml-2 px-2.5 py-1 rounded-full text-xs border transition hover:border-[var(--line-strong)]"
+          class="hidden 2xl:inline-flex items-center gap-1.5 ml-1 px-2.5 py-1 rounded-full text-xs border transition hover:border-[var(--line-strong)] whitespace-nowrap shrink-0"
           style="border-color: var(--line-hair); color: var(--ink-secondary);"
           title="查看完整天象天气"
         >
-          <CloudSun class="w-3.5 h-3.5 text-[var(--celadon)]" />
+          <CloudSun class="w-3.5 h-3.5 text-[var(--celadon)] shrink-0" />
           <span>{{ weatherBrief.city }}</span>
           <span class="font-mono-num font-medium text-[var(--ink-primary)]">{{ weatherBrief.temp }}°</span>
           <span class="text-[var(--ink-muted)]">{{ weatherBrief.text }}</span>
         </router-link>
       </div>
 
-      <!-- 中部：雅致导航 -->
-      <nav class="hidden md:flex items-center gap-6 text-sm font-serif-cn tracking-widest">
+      <!-- 中部：雅致单行导航（强制不折行） -->
+      <nav class="hidden md:flex items-center gap-4 lg:gap-6 text-sm font-serif-cn tracking-widest shrink-0">
         <router-link
           v-for="item in navItems"
           :key="item.to"
           :to="item.to"
-          class="relative py-1 transition-colors"
+          class="relative py-1 whitespace-nowrap shrink-0 transition-colors"
           :class="isActive(item.to) ? 'text-[var(--seal-red)] font-semibold' : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'"
         >
           {{ item.label }}
           <span
             v-if="isActive(item.to)"
-            class="absolute left-0 right-0 -bottom-[21px] h-[2px] bg-[var(--seal-red)]"
+            class="absolute left-0 right-0 -bottom-[19px] h-[2px] bg-[var(--seal-red)]"
           />
         </router-link>
       </nav>
 
-      <!-- 右侧操作区 -->
-      <div class="flex items-center gap-1.5 sm:gap-2">
-        <!-- 实时时钟（桌面端） -->
+      <!-- 右侧操作区（强制单行紧凑） -->
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <!-- 实时时钟（超宽屏显示） -->
         <router-link
           to="/calendar"
-          class="hidden xl:flex items-center gap-1.5 px-2.5 py-1 text-xs font-mono-num text-[var(--ink-muted)] hover:text-[var(--ink-primary)] transition"
+          class="hidden 2xl:inline-flex items-center gap-1.5 px-2 py-1 text-xs font-mono-num text-[var(--ink-muted)] hover:text-[var(--ink-primary)] transition whitespace-nowrap shrink-0"
           :title="`${lunarToday.yearCN} ${lunarToday.full}`"
         >
           <span class="font-serif-cn">{{ lunarToday.full }}</span>
@@ -71,32 +71,32 @@
         <button
           type="button"
           @click="$emit('openCmdk')"
-          class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs border transition cursor-pointer hover:border-[var(--line-strong)]"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs border transition cursor-pointer hover:border-[var(--line-strong)] whitespace-nowrap shrink-0"
           style="border-color: var(--line-hair); color: var(--ink-muted);"
           title="全局搜索与快捷跳转 (Ctrl+K)"
         >
-          <Search class="w-3.5 h-3.5" />
-          <span class="hidden sm:inline">寻文</span>
-          <kbd class="hidden sm:inline font-mono-num text-[11px] opacity-70">⌘K</kbd>
+          <Search class="w-3.5 h-3.5 shrink-0" />
+          <span class="hidden xl:inline">寻文</span>
+          <kbd class="hidden lg:inline font-mono-num text-[11px] opacity-70">⌘K</kbd>
         </button>
 
         <!-- 四时画卷抽屉入口 -->
         <button
           type="button"
           @click="$emit('openTheme')"
-          class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-serif-cn transition cursor-pointer hover:border-[var(--seal-red)] text-[var(--ink-secondary)]"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-serif-cn transition cursor-pointer hover:border-[var(--seal-red)] text-[var(--ink-secondary)] whitespace-nowrap shrink-0"
           style="border-color: var(--line-hair);"
           title="展开四时画卷 · 切换主题"
         >
-          <Palette class="w-3.5 h-3.5 text-[var(--seal-red)]" />
-          <span class="hidden sm:inline">画卷</span>
+          <Palette class="w-3.5 h-3.5 text-[var(--seal-red)] shrink-0" />
+          <span class="hidden lg:inline">画卷</span>
         </button>
 
         <!-- 昼 / 夜一键速切 -->
         <button
           type="button"
           @click="toggleTheme()"
-          class="p-2 rounded-md border transition cursor-pointer hover:border-[var(--line-strong)] text-[var(--ink-secondary)]"
+          class="p-2 rounded-md border transition cursor-pointer hover:border-[var(--line-strong)] text-[var(--ink-secondary)] shrink-0"
           style="border-color: var(--line-hair);"
           :title="isDark ? '切回昼境画卷' : '切至徽墨夜境'"
         >
@@ -108,7 +108,7 @@
         <router-link
           v-if="isAdmin"
           to="/homelab"
-          class="p-2 rounded-md border transition hover:border-[var(--celadon)] text-[var(--ink-secondary)]"
+          class="p-2 rounded-md border transition hover:border-[var(--celadon)] text-[var(--ink-secondary)] shrink-0"
           style="border-color: var(--line-hair);"
           title="器物架 · 私人 Homelab 导航与探针"
         >
@@ -118,7 +118,7 @@
         <!-- 笔墨台（个人管理入口） -->
         <router-link
           to="/admin"
-          class="relative p-2 rounded-md border transition hover:border-[var(--line-strong)] text-[var(--ink-secondary)]"
+          class="relative p-2 rounded-md border transition hover:border-[var(--line-strong)] text-[var(--ink-secondary)] shrink-0"
           style="border-color: var(--line-hair);"
           title="笔墨台 · 管理与导入"
         >
@@ -133,7 +133,7 @@
         <button
           type="button"
           @click="mobileOpen = !mobileOpen"
-          class="md:hidden p-2 rounded-md border text-[var(--ink-secondary)] cursor-pointer"
+          class="md:hidden p-2 rounded-md border text-[var(--ink-secondary)] cursor-pointer shrink-0"
           style="border-color: var(--line-hair);"
           aria-label="展开导航"
         >
@@ -158,6 +158,14 @@
         :class="isActive(item.to) ? 'text-[var(--seal-red)] bg-[var(--seal-red-soft)] font-semibold' : 'text-[var(--ink-secondary)]'"
       >
         {{ item.label }}
+      </router-link>
+      <router-link
+        v-if="isAdmin"
+        to="/homelab"
+        @click="mobileOpen = false"
+        class="block px-3 py-2 rounded-md font-serif-cn text-sm tracking-widest text-[var(--celadon)]"
+      >
+        器物架
       </router-link>
     </div>
   </header>
@@ -211,7 +219,6 @@ onMounted(async () => {
     isAdmin.value = r.authenticated
   }).catch(() => {})
 
-  // 加载轻量导航栏天气（优先读用户上次选的城市）
   try {
     const savedCity = localStorage.getItem('vamos-weather-city')
     const parsed = savedCity ? JSON.parse(savedCity) : { id: '101020100', name: '上海' }
@@ -224,7 +231,7 @@ onMounted(async () => {
       }
     }
   } catch {
-    // 未配置天气 key 时静默不显示
+    // 静默忽略
   }
 })
 
