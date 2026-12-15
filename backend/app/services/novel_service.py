@@ -208,6 +208,20 @@ class NovelService:
                     result["word_count"] = int(page.get("wordNumber") or 0)
                     result["chapter_count"] = int(page.get("chapterTotal") or 0)
                     result["category"] = page.get("category") or ""
+                    # 提取远端最新章节标题，用于精准追更比对（避免章节计数偏差漏更）
+                    vols = page.get("chapterListWithVolume") or []
+                    latest_title = ""
+                    if isinstance(vols, list):
+                        for vol in reversed(vols):
+                            if isinstance(vol, list) and vol:
+                                for ch in reversed(vol):
+                                    if isinstance(ch, dict) and ch.get("title"):
+                                        latest_title = str(ch["title"]).strip()
+                                        break
+                                if latest_title:
+                                    break
+                    if latest_title:
+                        result["latest_chapter_title"] = latest_title
                     return result
             except Exception:
                 pass
@@ -303,6 +317,10 @@ class NovelService:
         async with db.execute("SELECT * FROM novel_jobs WHERE id = ?", [cur.lastrowid]) as c:
             return dict(await c.fetchone())
 
+    @staticmethod
+    def _normalize_chapter_title(title: str) -> str:
+        return re.sub(r"[\s\u3000：:·\-—_“”\"'‘’、，,。！？!?（）()]+", "", title or "").lower()
+
     async def check_and_queue_update(
         self, db: aiosqlite.Connection, book_row: aiosqlite.Row
     ) -> dict[str, Any] | None:
@@ -312,7 +330,27 @@ class NovelService:
         preview = await self.preview(book_id)
         remote_chapters = int(preview.get("chapter_count") or 0)
         local_chapters = int(book_row["chapters_count"] or 0)
-        if remote_chapters > 0 and remote_chapters <= local_chapters:
+        remote_latest_title = str(preview.get("latest_chapter_title") or "").strip()
+
+        has_new = False
+        if remote_latest_title:
+            # 优先比对远端最新章标题是否已存在于本地末尾 10 章中，彻底避免切章数偏差误判
+            norm_remote = self._normalize_chapter_title(remote_latest_title)
+            async with db.execute(
+                "SELECT title FROM novel_chapters WHERE book_id = ? ORDER BY chapter_index DESC LIMIT 10",
+                [book_row["id"]],
+            ) as c:
+                recent_local = [self._normalize_chapter_title(r["title"]) for r in await c.fetchall()]
+            if norm_remote and norm_remote not in recent_local:
+                has_new = True
+        else:
+            # 兜底：无目录标题时比较章节数或总字数
+            remote_words = int(preview.get("word_count") or 0)
+            local_words = int(book_row["word_count"] or 0)
+            if remote_chapters == 0 or remote_chapters > local_chapters or remote_words > local_words:
+                has_new = True
+
+        if not has_new:
             return None
         await self.save_or_update_book_from_preview(db, book_id, preview)
         return await self.submit_job(db, int(book_row["id"]))

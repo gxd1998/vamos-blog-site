@@ -7,9 +7,16 @@ import xml.etree.ElementTree as ET
 import zipfile
 from dataclasses import dataclass
 
-CHAPTER_RE = re.compile(
-    r"^[\u3000 \t\ufeff]*(第[ \t\u3000]*[0-9零一二三四五六七八九十百千万]+[ \t\u3000]*[章回节][：: \t\u3000]*[^\n]*"
-    r"|[0-9]+[.．、][ \t\u3000]*[^\n]*)$",
+# 标准中文章节标题（第X章/回/节，含可选番外/序章/楔子/尾声）
+STANDARD_CHAPTER_RE = re.compile(
+    r"^[\u3000 \t\ufeff]*(?:第[ \t\u3000]*[0-9零一二三四五六七八九十百千万两]+[ \t\u3000]*[章回节卷][：: \t\u3000]*[^\n]*"
+    r"|(?:序章|楔子|引子|尾声|终章|番外(?:[ \t\u3000：:0-9一二三四五六七八九十]+)?)[：: \t\u3000]*[^\n]*)$",
+    re.MULTILINE,
+)
+
+# 兜底数字编号标题（仅当全书无标准「第X章」标题时启用，排除句末标点与超长正文行）
+NUMERIC_CHAPTER_RE = re.compile(
+    r"^[\u3000 \t\ufeff]*([0-9]{1,5}[.．、][ \t\u3000]*[^\n。！？!?]{1,40})$",
     re.MULTILINE,
 )
 
@@ -40,8 +47,15 @@ def decode_txt_bytes(raw: bytes) -> str:
 
 def parse_txt_chapters(raw: bytes) -> list[ParsedChapter]:
     text = decode_txt_bytes(raw).replace("\ufeff", "").replace("\r\n", "\n").replace("\r", "\n")
+
+    # 优先使用标准「第X章/回/节」标题；若能识别出 >= 3 章，则绝不误切正文中的「1. xxx」列表
+    matches = list(STANDARD_CHAPTER_RE.finditer(text))
+    if len(matches) < 3:
+        numeric_matches = list(NUMERIC_CHAPTER_RE.finditer(text))
+        if len(numeric_matches) > len(matches):
+            matches = numeric_matches
+
     chapters: list[ParsedChapter] = []
-    matches = list(CHAPTER_RE.finditer(text))
     if not matches:
         body = text.strip()
         if body:
