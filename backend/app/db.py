@@ -125,10 +125,12 @@ CREATE TABLE IF NOT EXISTS novel_jobs (
 );
 
 CREATE TABLE IF NOT EXISTS novel_progress (
-    book_id         INTEGER PRIMARY KEY REFERENCES novel_books(id) ON DELETE CASCADE,
+    reader_id       TEXT    NOT NULL DEFAULT 'owner',
+    book_id         INTEGER NOT NULL REFERENCES novel_books(id) ON DELETE CASCADE,
     chapter_index   INTEGER NOT NULL DEFAULT 1,
     char_offset     INTEGER NOT NULL DEFAULT 0,
-    updated_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    updated_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    PRIMARY KEY (reader_id, book_id)
 );
 
 -- ==================== 三期：四时画卷自定义主题 ====================
@@ -217,6 +219,29 @@ async def init_db() -> None:
     conn = await open_db()
     try:
         await conn.executescript(SCHEMA_SQL)
+        # 兼容旧库：将单用户 novel_progress(book_id PK) 无损迁移为 (reader_id, book_id) 联合主键
+        async with conn.execute("PRAGMA table_info(novel_progress)") as c:
+            cols = [r["name"] for r in await c.fetchall()]
+        if cols and "reader_id" not in cols:
+            await conn.executescript(
+                """
+                CREATE TABLE novel_progress_v2 (
+                    reader_id       TEXT    NOT NULL DEFAULT 'owner',
+                    book_id         INTEGER NOT NULL REFERENCES novel_books(id) ON DELETE CASCADE,
+                    chapter_index   INTEGER NOT NULL DEFAULT 1,
+                    char_offset     INTEGER NOT NULL DEFAULT 0,
+                    updated_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+                    PRIMARY KEY (reader_id, book_id)
+                );
+                INSERT INTO novel_progress_v2 (reader_id, book_id, chapter_index, char_offset, updated_at)
+                SELECT 'owner', book_id, chapter_index, char_offset, updated_at FROM novel_progress;
+                DROP TABLE novel_progress;
+                ALTER TABLE novel_progress_v2 RENAME TO novel_progress;
+                """
+            )
+        await conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_novel_progress_reader ON novel_progress(reader_id, updated_at DESC)"
+        )
         # 确保至少存在一个默认歌单
         async with conn.execute("SELECT COUNT(*) AS cnt FROM music_playlists") as c:
             if (await c.fetchone())["cnt"] == 0:

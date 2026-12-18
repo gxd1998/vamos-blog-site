@@ -23,6 +23,24 @@
       </div>
 
       <div class="flex flex-wrap items-center gap-2 text-xs">
+        <span
+          v-if="isAdmin"
+          class="px-2.5 py-1.5 rounded-sm border font-serif-cn text-[11px]"
+          style="border-color: var(--line-hair); color: var(--celadon);"
+          title="已登录馆主口令，阅读进度跨设备自动同步"
+        >
+          馆主书签 · 跨端同步
+        </span>
+        <button
+          v-else
+          type="button"
+          @click="openReaderModal"
+          class="px-3 py-1.5 rounded-sm border font-serif-cn cursor-pointer hover:border-[var(--seal-red)]"
+          style="border-color: var(--line-strong); color: var(--ink-secondary);"
+          title="每台设备独立记录阅读进度，也可设置书签名用于换机同步"
+        >
+          {{ readerLabel ? `书签：${readerLabel}` : '个人书签' }}
+        </button>
         <button
           v-if="isAdmin"
           type="button"
@@ -318,6 +336,64 @@
         </div>
       </div>
     </section>
+    <!-- 访客书签同步名弹窗 -->
+    <Teleport to="body">
+      <div
+        v-if="readerModalOpen"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4"
+        style="background: rgba(12, 11, 9, 0.55); backdrop-filter: blur(4px);"
+        @click.self="readerModalOpen = false"
+      >
+        <div
+          class="w-full max-w-sm rounded-sm border p-6 space-y-4 shadow-2xl"
+          style="background: var(--bg-card-solid); border-color: var(--line-strong); color: var(--ink-primary);"
+        >
+          <div class="flex items-center justify-between">
+            <h3 class="font-serif-cn font-bold text-base">个人阅读书签</h3>
+            <button type="button" @click="readerModalOpen = false" class="text-xs opacity-60 cursor-pointer">关闭</button>
+          </div>
+          <p class="text-xs leading-relaxed text-[var(--ink-muted)]">
+            每台手机默认独立记录阅读进度，互不干扰。如果你希望在换手机或电脑时同步自己的进度，可以设置一个专属书签名（中英文皆可）。
+          </p>
+          <input
+            v-model="readerInput"
+            type="text"
+            maxlength="24"
+            placeholder="例如：小明（留空则仅本机独立记录）"
+            class="w-full px-3 py-2 text-sm rounded-sm border bg-transparent outline-none focus:border-[var(--seal-red)]"
+            style="border-color: var(--line-strong);"
+            @keyup.enter="saveReaderName"
+          />
+          <div class="flex items-center justify-between gap-2 pt-1 text-xs">
+            <button
+              type="button"
+              @click="resetReaderToFresh"
+              class="px-3 py-1.5 rounded-sm border font-serif-cn cursor-pointer text-[var(--ink-muted)] hover:text-[var(--seal-red)]"
+              style="border-color: var(--line-hair);"
+            >
+              清空进度重来
+            </button>
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                @click="readerModalOpen = false"
+                class="px-3 py-1.5 rounded-sm border font-serif-cn cursor-pointer"
+                style="border-color: var(--line-hair);"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                @click="saveReaderName"
+                class="px-4 py-1.5 rounded-sm font-serif-cn ink-seal cursor-pointer"
+              >
+                确认切换
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </main>
 </template>
 
@@ -326,6 +402,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Search } from 'lucide-vue-next'
 import { api, type NovelBook, type NovelJob } from '@/api'
+import { getReaderLabel, setReaderSyncName } from '@/utils/readerId'
 
 const SEARCH_CACHE_KEY = 'vamos-novel-search-cache'
 
@@ -340,6 +417,32 @@ const tab = ref<'shelf' | 'search' | 'jobs'>(initTab)
 const isAdmin = ref(false)
 const dlHealthy = ref(false)
 const toast = ref('')
+const readerLabel = ref(getReaderLabel())
+const readerModalOpen = ref(false)
+const readerInput = ref('')
+
+function openReaderModal() {
+  readerInput.value = readerLabel.value
+  readerModalOpen.value = true
+}
+
+async function saveReaderName() {
+  const res = setReaderSyncName(readerInput.value)
+  readerLabel.value = res.label
+  readerModalOpen.value = false
+  toast.value = res.label
+    ? `已切换至书签「${res.label}」，相同书签名可在其他设备同步进度`
+    : '已重置为本机独立书签，所有进度已归零'
+  await loadBooks()
+}
+
+async function resetReaderToFresh() {
+  const res = setReaderSyncName('')
+  readerLabel.value = res.label
+  readerModalOpen.value = false
+  toast.value = '已生成全新本机书签，所有书籍进度已归零'
+  await loadBooks()
+}
 
 const books = ref<NovelBook[]>([])
 const loadingBooks = ref(true)

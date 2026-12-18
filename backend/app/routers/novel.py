@@ -6,12 +6,12 @@ from pathlib import Path
 from typing import Any
 
 import aiosqlite
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from pydantic import BaseModel
 
 from app.config import get_settings
 from app.db import get_db
-from app.deps import require_admin
+from app.deps import is_admin_request, require_admin
 from app.services.novel_service import novel_service
 
 router = APIRouter(prefix="/api/novel", tags=["novel"])
@@ -26,6 +26,19 @@ class BookInfoPayload(BaseModel):
     title: str
     author: str = ""
     status: int | None = None
+
+
+def _resolve_reader_id(request: Request) -> str:
+    """管理员固定归属 owner（保留全部已有进度并跨端同步）；访客按设备/自定义书签 ID 隔离。"""
+    if is_admin_request(request):
+        return "owner"
+    raw = (request.headers.get("X-Reader-Id") or request.query_params.get("reader_id") or "").strip()
+    if not raw:
+        return "guest_anon"
+    cleaned = raw[:64]
+    if cleaned.lower() == "owner":
+        return "guest:owner"
+    return cleaned
 
 
 async def _find_book(db: aiosqlite.Connection, book_ref: str) -> aiosqlite.Row:
@@ -51,21 +64,23 @@ async def search_novels(keyword: str = Query(..., min_length=1)) -> list[dict[st
 
 @router.get("/books")
 async def list_books(
+    request: Request,
     keyword: str | None = None,
     db: aiosqlite.Connection = Depends(get_db),
 ) -> list[dict[str, Any]]:
-    params: list[Any] = []
+    reader_id = _resolve_reader_id(request)
+    params: list[Any] = [reader_id]
     where = ""
     if keyword and keyword.strip():
         kw = f"%{keyword.strip()}%"
         where = "WHERE b.title LIKE ? OR b.author LIKE ?"
-        params = [kw, kw]
+        params.extend([kw, kw])
 
     sql = f"""
         SELECT b.*, p.chapter_index AS progress_chapter, p.char_offset AS progress_offset,
                p.updated_at AS last_read_at
         FROM novel_books b
-        LEFT JOIN novel_progress p ON p.book_id = b.id
+        LEFT JOIN novel_progress p ON p.book_id = b.id AND p.reader_id = ?
         {where}
         ORDER BY COALESCE(p.updated_at, b.updated_at) DESC, b.id DESC
     """
@@ -74,12 +89,20 @@ async def list_books(
 
 
 @router.get("/books/{book_ref}")
-async def get_book_detail(book_ref: str, db: aiosqlite.Connection = Depends(get_db)) -> dict[str, Any]:
+async def get_book_detail(
+    book_ref: str,
+    request: Request,
+    db: aiosqlite.Connection = Depends(get_db),
+) -> dict[str, Any]:
+    reader_id = _resolve_reader_id(request)
     # 先查本地书架；不存在则去番茄实时预览
     async with db.execute("SELECT * FROM novel_books WHERE book_id = ?", [book_ref]) as c:
         local = await c.fetchone()
     if local:
-        async with db.execute("SELECT * FROM novel_progress WHERE book_id = ?", [local["id"]]) as c:
+        async with db.execute(
+            "SELECT * FROM novel_progress WHERE book_id = ? AND reader_id = ?",
+            [local["id"], reader_id],
+        ) as c:
             prog = await c.fetchone()
         return {
             **dict(local),
@@ -173,9 +196,17 @@ async def get_chapter(
 
 
 @router.get("/books/{book_ref}/progress")
-async def get_progress(book_ref: str, db: aiosqlite.Connection = Depends(get_db)) -> dict[str, Any] | None:
+async def get_progress(
+    book_ref: str,
+    request: Request,
+    db: aiosqlite.Connection = Depends(get_db),
+) -> dict[str, Any] | None:
+    reader_id = _resolve_reader_id(request)
     book = await _find_book(db, book_ref)
-    async with db.execute("SELECT * FROM novel_progress WHERE book_id = ?", [book["id"]]) as c:
+    async with db.execute(
+        "SELECT * FROM novel_progress WHERE book_id = ? AND reader_id = ?",
+        [book["id"], reader_id],
+    ) as c:
         row = await c.fetchone()
     return dict(row) if row else None
 
@@ -184,23 +215,25 @@ async def get_progress(book_ref: str, db: aiosqlite.Connection = Depends(get_db)
 async def save_progress(
     book_ref: str,
     payload: ProgressPayload,
+    request: Request,
     db: aiosqlite.Connection = Depends(get_db),
 ) -> dict[str, Any]:
+    reader_id = _resolve_reader_id(request)
     book = await _find_book(db, book_ref)
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     await db.execute(
         """
-        INSERT INTO novel_progress (book_id, chapter_index, char_offset, updated_at)
-        VALUES (?, ?, ?, ?)
-        ON CONFLICT(book_id) DO UPDATE SET
+        INSERT INTO novel_progress (reader_id, book_id, chapter_index, char_offset, updated_at)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(reader_id, book_id) DO UPDATE SET
             chapter_index = excluded.chapter_index,
             char_offset = excluded.char_offset,
             updated_at = excluded.updated_at
         """,
-        [book["id"], payload.chapter_index, payload.char_offset, now],
+        [reader_id, book["id"], payload.chapter_index, payload.char_offset, now],
     )
     await db.commit()
-    return {"saved": True, "chapter_index": payload.chapter_index}
+    return {"saved": True, "reader_id": reader_id, "chapter_index": payload.chapter_index}
 
 
 @router.get("/jobs")

@@ -1,3 +1,5 @@
+import { getReaderId } from '@/utils/readerId'
+
 export interface Category {
   id: number
   name: string
@@ -196,11 +198,16 @@ export interface HomelabPingResult {
 }
 
 async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
+  const extraHeaders: Record<string, string> = {}
+  if (url.startsWith('/api/novel')) {
+    extraHeaders['X-Reader-Id'] = getReaderId()
+  }
   const res = await fetch(url, {
     credentials: 'include',
     ...init,
     headers: {
       ...(init.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
+      ...extraHeaders,
       ...(init.headers || {}),
     },
   })
