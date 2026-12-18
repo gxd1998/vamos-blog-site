@@ -186,6 +186,19 @@ CREATE INDEX IF NOT EXISTS idx_articles_created ON articles(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_music_tracks_playlist ON music_tracks(playlist_id, sort_order, id);
 CREATE INDEX IF NOT EXISTS idx_novel_chapters_book ON novel_chapters(book_id, chapter_index);
 CREATE INDEX IF NOT EXISTS idx_novel_jobs_status ON novel_jobs(status, id);
+
+-- ==================== 老黄历永久本地缓存 ====================
+CREATE TABLE IF NOT EXISTS calendar_daily_cache (
+    date_str    TEXT PRIMARY KEY,
+    payload     TEXT NOT NULL,
+    created_at  TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS calendar_hours_cache (
+    date_str    TEXT PRIMARY KEY,
+    payload     TEXT NOT NULL,
+    created_at  TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
 """
 
 

@@ -19,14 +19,17 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     await init_db()
     novel_service.start_background_tasks()
+    calendar_service.start_background_tasks()
     yield
     await novel_service.stop_background_tasks()
+    await calendar_service.stop_background_tasks()
     await weather_service.close()
     await calendar_service.close()
 

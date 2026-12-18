@@ -33,6 +33,11 @@ class Settings(BaseSettings):
     juhe_calendar_key: str = ""
     juhe_calendar_base_url: str = "https://v.juhe.cn"
     calendar_cache_ttl: int = 86400
+    calendar_prefetch_enabled: bool = True
+    calendar_prefetch_hour: int = 2
+    calendar_prefetch_minute: int = 30
+    calendar_prefetch_days: int = 30
+    calendar_prefetch_max_per_run: int = 10
 
     # AI 天气总结
     ai_base_url: str = ""
