@@ -1,11 +1,12 @@
 <template>
-  <!-- ==================== 模式 A：番茄 App 风格全屏点击/滑动翻页模式 ==================== -->
-  <div
-    v-if="prefs.mode === 'paged'"
-    class="fixed inset-0 z-40 flex flex-col select-none overflow-hidden transition-colors duration-300"
-    :style="pagedSurfaceStyle"
-    style="height: 100dvh; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);"
-  >
+  <!-- ==================== 模式 A：番茄 App 风格全屏点击/滑动翻页模式（挂载至 body 彻底隔绝页眉页脚） ==================== -->
+  <Teleport to="body">
+    <div
+      v-if="prefs.mode === 'paged'"
+      class="fixed inset-0 z-40 flex flex-col select-none overflow-hidden transition-colors duration-300"
+      :style="pagedSurfaceStyle"
+      style="height: 100dvh; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);"
+    >
     <!-- 顶部极细常驻状态眉 -->
     <div class="h-9 px-5 flex items-center justify-between text-[11px] opacity-60 shrink-0">
       <span class="font-serif-cn truncate max-w-[70%]">{{ chapter?.title || chapter?.book_title || '载入中…' }}</span>
@@ -330,10 +331,11 @@
         </div>
       </div>
     </Transition>
-  </div>
+    </div>
+  </Teleport>
 
   <!-- ==================== 模式 B：经典上下滚动模式（桌面端默认 / 随时可切） ==================== -->
-  <div v-else class="min-h-[85vh] py-6 px-3 sm:px-6 transition-colors duration-300" :style="scrollSurfaceStyle">
+  <div v-if="prefs.mode !== 'paged'" class="min-h-[85vh] py-6 px-3 sm:px-6 transition-colors duration-300" :style="scrollSurfaceStyle">
     <div class="mx-auto transition-all duration-200" :style="{ maxWidth: `${prefs.maxWidth}px` }">
       <!-- 顶部极简阅读工具条 -->
       <div
@@ -503,7 +505,7 @@
   <Teleport to="body">
     <div
       v-if="catalogOpen"
-      class="fixed inset-0 z-50 flex justify-end"
+      class="fixed inset-0 z-[60] flex justify-end"
       style="background: rgba(12, 11, 9, 0.55); backdrop-filter: blur(4px);"
       @click.self="catalogOpen = false"
     >
