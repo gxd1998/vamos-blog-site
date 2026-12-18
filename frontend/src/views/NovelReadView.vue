@@ -671,7 +671,8 @@ function setPref(key: 'mode' | 'paper' | 'fontSize' | 'lineHeight' | 'maxWidth',
   ;(prefs as any)[key] = val
   localStorage.setItem('vamos-novel-prefs', JSON.stringify(prefs))
 
-  if (prefs.mode === 'paged') {
+  // 仅切换纸色/日夜间不影响排版分页，无需重算页码
+  if (prefs.mode === 'paged' && key !== 'paper') {
     nextTick(() => {
       recalcPages(oldRatio)
     })
@@ -929,9 +930,19 @@ function tickClock() {
 let resizeObserver: ResizeObserver | null = null
 let clockTimer: number | undefined
 
+// 纸色 / 日夜间切换：仅同步原生状态栏配色，绝不重置当前页码
 watch(
-  () => [prefs.mode, prefs.paper] as const,
-  ([m]) => {
+  () => prefs.paper,
+  () => {
+    if (prefs.mode === 'paged') {
+      syncStatusBar(currentPalette.value.bg, prefs.paper === 'ink')
+    }
+  }
+)
+
+watch(
+  () => prefs.mode,
+  (m) => {
     document.body.style.overflow = m === 'paged' ? 'hidden' : ''
     setNativeReaderMode(m === 'paged')
     if (m === 'paged') {
