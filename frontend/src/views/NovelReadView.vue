@@ -559,6 +559,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, HelpCircle, List, Moon, Sun, Type } from 'lucide-vue-next'
 import { api, type NovelChapterDetail, type NovelChapterMeta } from '@/api'
 import { usePlayer } from '@/stores/player'
+import { setNativeReaderMode, syncStatusBar } from '@/utils/nativeBridge'
+import { activeTheme } from '@/utils/theme'
 
 const route = useRoute()
 const router = useRouter()
@@ -928,10 +930,17 @@ let resizeObserver: ResizeObserver | null = null
 let clockTimer: number | undefined
 
 watch(
-  () => prefs.mode,
-  (m) => {
+  () => [prefs.mode, prefs.paper] as const,
+  ([m]) => {
     document.body.style.overflow = m === 'paged' ? 'hidden' : ''
+    setNativeReaderMode(m === 'paged')
     if (m === 'paged') {
+      syncStatusBar(currentPalette.value.bg, prefs.paper === 'ink')
+      window.__vamosNativeKey = (dir: 'next' | 'prev') => {
+        if (menuOpen.value || catalogOpen.value) return
+        if (dir === 'next') nextPage()
+        else prevPage()
+      }
       if (!localStorage.getItem('vamos-reader-tap-hint')) {
         showTapHint.value = true
       }
@@ -946,6 +955,8 @@ watch(
         recalcPages()
       })
     } else {
+      delete window.__vamosNativeKey
+      syncStatusBar(activeTheme.value.bg, activeTheme.value.mode === 'dark')
       resizeObserver?.disconnect()
       resizeObserver = null
     }
@@ -989,6 +1000,9 @@ onMounted(() => {
 
 onUnmounted(() => {
   document.body.style.overflow = ''
+  setNativeReaderMode(false)
+  delete window.__vamosNativeKey
+  syncStatusBar(activeTheme.value.bg, activeTheme.value.mode === 'dark')
   window.removeEventListener('keydown', onKeydown)
   if (clockTimer) window.clearInterval(clockTimer)
   resizeObserver?.disconnect()

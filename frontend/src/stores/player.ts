@@ -1,6 +1,7 @@
 import { computed, reactive } from 'vue'
 import { api, type MusicPlaylist, type MusicTrack } from '@/api'
 import { findActiveLyricIndex, parseLrc, type LyricLine } from '@/utils/lrc'
+import { syncNativeAudio } from '@/utils/nativeBridge'
 
 export type PlayMode = 'list' | 'single' | 'shuffle'
 
@@ -36,10 +37,12 @@ audio.addEventListener('loadedmetadata', () => {
 
 audio.addEventListener('play', () => {
   state.isPlaying = true
+  syncNativeAudio(true, state.currentTrack?.title || '听雨 · 留声机', state.currentTrack?.artist || '')
 })
 
 audio.addEventListener('pause', () => {
   state.isPlaying = false
+  syncNativeAudio(false, '', '')
 })
 
 audio.addEventListener('ended', () => {

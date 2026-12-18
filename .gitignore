@@ -24,3 +24,14 @@ backend/data/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Android build outputs & signing secrets
+android/.gradle/
+android/local.properties
+android/app/build/
+android/build/
+android/*.jks
+android/*.keystore
+android/*.apk
+android/keystore.properties
+
