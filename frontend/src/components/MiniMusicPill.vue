@@ -78,7 +78,7 @@ const route = useRoute()
 const { state, currentLyricText, togglePlay, nextTrack } = usePlayer()
 
 const visible = computed(() => {
-  if (route.path.startsWith('/music')) return false
+  if (route.path.startsWith('/music') || route.path.startsWith('/novel/read')) return false
   return Boolean(state.currentTrack && (state.isPlaying || state.currentTime > 0))
 })
 </script>
