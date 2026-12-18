@@ -93,6 +93,17 @@
       </Transition>
     </div>
 
+    <!-- 柔光护眼降蓝光滤镜遮罩（完全透传点击与手势） -->
+    <div
+      v-if="prefs.eyeFilter"
+      class="pointer-events-none fixed inset-0 z-[55] transition-opacity duration-300"
+      :style="{
+        background: prefs.paper === 'ink' ? 'rgba(255, 176, 84, 0.08)' : 'rgba(255, 198, 112, 0.16)',
+        mixBlendMode: 'multiply',
+      }"
+      aria-hidden="true"
+    />
+
     <!-- 底部极细常驻页码脚 -->
     <div class="h-8 px-5 flex items-center justify-between text-[11px] font-mono-num opacity-60 shrink-0">
       <span>第 {{ chapter?.chapter_index || 1 }} / {{ chapter?.total_chapters || 1 }} 章</span>
@@ -214,13 +225,13 @@
           <!-- 纸色 -->
           <div class="flex items-center justify-between gap-4">
             <span class="font-serif-cn opacity-75 w-10 shrink-0">纸色</span>
-            <div class="flex-1 grid grid-cols-4 gap-2">
+            <div class="flex-1 grid grid-cols-5 gap-2">
               <button
                 v-for="p in paperOptions"
                 :key="p.id"
                 type="button"
                 @click="setPref('paper', p.id)"
-                class="py-1.5 rounded-full border font-serif-cn cursor-pointer flex items-center justify-center gap-1.5 transition"
+                class="py-1.5 rounded-lg border font-serif-cn cursor-pointer flex flex-col items-center justify-center gap-1 transition text-[11px]"
                 :style="
                   prefs.paper === p.id
                     ? 'border-color: var(--seal-red); color: var(--seal-red); font-weight: 600;'
@@ -228,10 +239,33 @@
                 "
               >
                 <span
-                  class="w-3 h-3 rounded-full border"
-                  :style="{ background: p.swatch, borderColor: currentPalette.line }"
+                  class="w-5 h-5 rounded-full border shadow-inner"
+                  :style="{
+                    background: p.swatch,
+                    borderColor: prefs.paper === p.id ? 'var(--seal-red)' : currentPalette.line,
+                  }"
                 />
                 <span>{{ p.short }}</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 柔光护眼滤镜 -->
+          <div class="flex items-center justify-between gap-4">
+            <span class="font-serif-cn opacity-75 w-10 shrink-0">柔光</span>
+            <div class="flex-1 flex items-center justify-between gap-2">
+              <span class="text-[11px] opacity-70 font-serif-cn">降低蓝光与屏幕刺眼度（可叠加任意纸色）</span>
+              <button
+                type="button"
+                @click="setPref('eyeFilter', !prefs.eyeFilter)"
+                class="px-3 py-1 rounded-full border font-serif-cn cursor-pointer shrink-0 transition"
+                :style="
+                  prefs.eyeFilter
+                    ? 'border-color: var(--seal-red); background: var(--seal-red); color: #fff; font-weight: 600;'
+                    : { borderColor: currentPalette.line }
+                "
+              >
+                {{ prefs.eyeFilter ? '护眼已开' : '开启护眼' }}
               </button>
             </div>
           </div>
@@ -335,7 +369,16 @@
   </Teleport>
 
   <!-- ==================== 模式 B：经典上下滚动模式（桌面端默认 / 随时可切） ==================== -->
-  <div v-if="prefs.mode !== 'paged'" class="min-h-[85vh] py-6 px-3 sm:px-6 transition-colors duration-300" :style="scrollSurfaceStyle">
+  <div v-if="prefs.mode !== 'paged'" class="min-h-[85vh] py-6 px-3 sm:px-6 transition-colors duration-300 relative" :style="scrollSurfaceStyle">
+    <div
+      v-if="prefs.eyeFilter"
+      class="pointer-events-none fixed inset-0 z-40 transition-opacity duration-300"
+      :style="{
+        background: prefs.paper === 'ink' ? 'rgba(255, 176, 84, 0.08)' : 'rgba(255, 198, 112, 0.16)',
+        mixBlendMode: 'multiply',
+      }"
+      aria-hidden="true"
+    />
     <div class="mx-auto transition-all duration-200" :style="{ maxWidth: `${prefs.maxWidth}px` }">
       <!-- 顶部极简阅读工具条 -->
       <div
@@ -401,6 +444,17 @@
               {{ p.label }}
             </button>
           </div>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <span class="font-serif-cn">柔光护眼滤镜：</span>
+          <button
+            type="button"
+            @click="setPref('eyeFilter', !prefs.eyeFilter)"
+            class="px-3 py-1 rounded-sm border font-serif-cn cursor-pointer"
+            :style="prefs.eyeFilter ? 'border-color: var(--seal-red); color: var(--seal-red); font-weight: 600;' : 'border-color: var(--line-hair);'"
+          >
+            {{ prefs.eyeFilter ? '已开启（降蓝光）' : '未开启' }}
+          </button>
         </div>
         <div class="flex flex-wrap items-center justify-between gap-3">
           <span class="font-serif-cn">字号：{{ prefs.fontSize }}px</span>
@@ -597,7 +651,8 @@ let lastDayPaper = 'xuan'
 const paperOptions = [
   { id: 'xuan', label: '宣纸暖白', short: '宣纸', swatch: '#f6f2e9' },
   { id: 'parchment', label: '古卷羊皮', short: '羊皮', swatch: '#eadcc3' },
-  { id: 'jade', label: '豆沙护眼', short: '豆沙', swatch: '#e3ede3' },
+  { id: 'eyecare', label: '经典护眼绿', short: '护眼', swatch: '#cce8cf' },
+  { id: 'jade', label: '清浅豆沙', short: '豆沙', swatch: '#e3ede3' },
   { id: 'ink', label: '徽墨夜读', short: '徽墨', swatch: '#141311' },
 ]
 
@@ -612,6 +667,7 @@ const savedPrefs = JSON.parse(localStorage.getItem('vamos-novel-prefs') || '{}')
 const prefs = reactive({
   mode: (savedPrefs.mode || (isMobileDefault ? 'paged' : 'scroll')) as 'paged' | 'scroll',
   paper: (savedPrefs.paper && savedPrefs.paper !== 'auto' ? savedPrefs.paper : 'xuan') as string,
+  eyeFilter: Boolean(savedPrefs.eyeFilter),
   fontSize: Number(savedPrefs.fontSize) || (isMobileDefault ? 20 : 19),
   lineHeight: Number(savedPrefs.lineHeight) || 1.95,
   maxWidth: Number(savedPrefs.maxWidth) || 780,
@@ -620,6 +676,9 @@ const prefs = reactive({
 const currentPalette = computed(() => {
   if (prefs.paper === 'parchment') {
     return { bg: '#eadcc3', text: '#2b2216', panel: '#e2d2b5', line: 'rgba(43,34,22,0.14)' }
+  }
+  if (prefs.paper === 'eyecare') {
+    return { bg: '#cce8cf', text: '#1f3324', panel: '#bdddc1', line: 'rgba(31,51,36,0.14)' }
   }
   if (prefs.paper === 'jade') {
     return { bg: '#e3ede3', text: '#1d2b20', panel: '#d8e6d8', line: 'rgba(29,43,32,0.14)' }
@@ -665,14 +724,14 @@ const pagedColumnsStyle = computed(() => {
   }
 })
 
-function setPref(key: 'mode' | 'paper' | 'fontSize' | 'lineHeight' | 'maxWidth', val: any) {
+function setPref(key: 'mode' | 'paper' | 'eyeFilter' | 'fontSize' | 'lineHeight' | 'maxWidth', val: any) {
   const oldRatio = totalPages.value > 1 ? currentPage.value / (totalPages.value - 1) : 0
   if (key === 'paper' && val !== 'ink') lastDayPaper = val
   ;(prefs as any)[key] = val
   localStorage.setItem('vamos-novel-prefs', JSON.stringify(prefs))
 
-  // 仅切换纸色/日夜间不影响排版分页，无需重算页码
-  if (prefs.mode === 'paged' && key !== 'paper') {
+  // 仅切换纸色/日夜间/柔光滤镜不影响排版分页，无需重算页码
+  if (prefs.mode === 'paged' && key !== 'paper' && key !== 'eyeFilter') {
     nextTick(() => {
       recalcPages(oldRatio)
     })
