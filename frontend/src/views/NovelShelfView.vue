@@ -58,7 +58,7 @@
       <div class="flex items-center gap-6 text-sm font-serif-cn">
         <button
           type="button"
-          @click="tab = 'shelf'"
+          @click="switchTab('shelf')"
           class="pb-2 -mb-[11px] border-b-2 transition cursor-pointer"
           :class="tab === 'shelf' ? 'border-[var(--seal-red)] text-[var(--seal-red)] font-semibold' : 'border-transparent text-[var(--ink-muted)]'"
         >
@@ -66,7 +66,7 @@
         </button>
         <button
           type="button"
-          @click="tab = 'search'"
+          @click="switchTab('search')"
           class="pb-2 -mb-[11px] border-b-2 transition cursor-pointer"
           :class="tab === 'search' ? 'border-[var(--seal-red)] text-[var(--seal-red)] font-semibold' : 'border-transparent text-[var(--ink-muted)]'"
         >
@@ -226,7 +226,7 @@
           <div class="min-w-0 flex-1 flex flex-col justify-between space-y-2">
             <div>
               <router-link
-                :to="`/novel/book/${item.book_id}`"
+                :to="{ path: `/novel/book/${item.book_id}`, query: { from: 'search' } }"
                 class="font-serif-cn font-bold text-base text-[var(--ink-primary)] hover:text-[var(--seal-red)] truncate block"
               >
                 {{ item.title }}
@@ -248,7 +248,7 @@
                 加入书架并下载
               </button>
               <router-link
-                :to="`/novel/book/${item.book_id}`"
+                :to="{ path: `/novel/book/${item.book_id}`, query: { from: 'search' } }"
                 class="px-2.5 py-1 rounded-sm border font-serif-cn"
                 style="border-color: var(--line-hair); color: var(--ink-muted);"
               >
@@ -323,10 +323,20 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { Search } from 'lucide-vue-next'
 import { api, type NovelBook, type NovelJob } from '@/api'
 
-const tab = ref<'shelf' | 'search' | 'jobs'>('shelf')
+const SEARCH_CACHE_KEY = 'vamos-novel-search-cache'
+
+const route = useRoute()
+const router = useRouter()
+
+const initTab = (route.query.tab === 'search' || route.query.tab === 'jobs'
+  ? route.query.tab
+  : 'shelf') as 'shelf' | 'search' | 'jobs'
+
+const tab = ref<'shelf' | 'search' | 'jobs'>(initTab)
 const isAdmin = ref(false)
 const dlHealthy = ref(false)
 const toast = ref('')
@@ -335,10 +345,22 @@ const books = ref<NovelBook[]>([])
 const loadingBooks = ref(true)
 const shelfFilter = ref('')
 
-const searchQuery = ref('')
+const searchQuery = ref(typeof route.query.q === 'string' ? route.query.q : '')
 const searching = ref(false)
 const searchedOnce = ref(false)
 const searchResults = ref<NovelBook[]>([])
+
+function syncRouteQuery(nextTab: 'shelf' | 'search' | 'jobs', q?: string) {
+  const query: Record<string, string> = {}
+  if (nextTab !== 'shelf') query.tab = nextTab
+  if (nextTab === 'search' && q && q.trim()) query.q = q.trim()
+  router.replace({ path: '/novel', query })
+}
+
+function switchTab(nextTab: 'shelf' | 'search' | 'jobs') {
+  tab.value = nextTab
+  syncRouteQuery(nextTab, nextTab === 'search' ? searchQuery.value : undefined)
+}
 
 const jobs = ref<NovelJob[]>([])
 const checkingAll = ref(false)
@@ -381,16 +403,20 @@ async function loadJobs() {
 }
 
 function openJobsTab() {
-  tab.value = 'jobs'
+  switchTab('jobs')
   loadJobs()
 }
 
 async function doSearch() {
-  if (!searchQuery.value.trim()) return
+  const q = searchQuery.value.trim()
+  if (!q) return
+  syncRouteQuery('search', q)
   searching.value = true
   searchedOnce.value = true
   try {
-    searchResults.value = await api.novelSearch(searchQuery.value.trim())
+    const res = await api.novelSearch(q)
+    searchResults.value = res
+    sessionStorage.setItem(SEARCH_CACHE_KEY, JSON.stringify({ q, results: res }))
   } finally {
     searching.value = false
   }
@@ -460,6 +486,22 @@ let pollTimer: number | undefined
 onMounted(async () => {
   api.authMe().then((r) => (isAdmin.value = r.authenticated)).catch(() => {})
   api.novelHealth().then((r) => (dlHealthy.value = r.healthy)).catch(() => {})
+
+  // 从详情页左滑返回搜索结果页时，优先秒还原缓存结果
+  if (tab.value === 'search' && searchQuery.value.trim()) {
+    try {
+      const cached = JSON.parse(sessionStorage.getItem(SEARCH_CACHE_KEY) || 'null')
+      if (cached && cached.q === searchQuery.value.trim() && Array.isArray(cached.results)) {
+        searchResults.value = cached.results
+        searchedOnce.value = true
+      } else {
+        doSearch()
+      }
+    } catch {
+      doSearch()
+    }
+  }
+
   await Promise.all([loadBooks(), loadJobs()])
   pollTimer = window.setInterval(() => {
     if (activeJobsCount.value > 0) {

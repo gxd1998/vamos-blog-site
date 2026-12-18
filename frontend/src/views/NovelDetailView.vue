@@ -1,7 +1,9 @@
 <template>
   <main class="max-w-5xl mx-auto px-4 sm:px-6 pt-8 pb-14 space-y-7 ink-enter">
     <div class="text-xs font-serif-cn text-[var(--ink-muted)]">
-      <router-link to="/novel" class="hover:text-[var(--seal-red)]">← 返回藏书阁</router-link>
+      <button type="button" @click="goBack" class="hover:text-[var(--seal-red)] cursor-pointer">
+        ← {{ fromSearch ? '返回搜索结果' : '返回藏书阁' }}
+      </button>
     </div>
 
     <div v-if="loading" class="h-48 rounded-sm animate-pulse" style="background: var(--code-bg);" />
@@ -144,6 +146,17 @@ import { api, type NovelBook, type NovelChapterMeta } from '@/api'
 const route = useRoute()
 const router = useRouter()
 const bookId = computed(() => String(route.params.bookId || ''))
+const fromSearch = computed(() => route.query.from === 'search')
+
+function goBack() {
+  if (fromSearch.value && window.history.length > 1) {
+    router.back()
+  } else if (fromSearch.value) {
+    router.push({ path: '/novel', query: { tab: 'search' } })
+  } else {
+    router.push('/novel')
+  }
+}
 
 const loading = ref(true)
 const isAdmin = ref(false)
