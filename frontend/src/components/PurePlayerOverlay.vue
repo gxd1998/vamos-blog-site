@@ -3,6 +3,10 @@
     <Transition name="pure-fade">
       <div
         v-if="state.pureOpen && state.currentTrack"
+        @mousemove="onUserActivity"
+        @mousedown="onUserActivity"
+        @touchstart.passive="onUserActivity"
+        @wheel.passive="onUserActivity"
         class="fixed inset-0 z-50 flex flex-col overflow-hidden select-none transition-colors duration-700"
         :class="isMvMode ? 'pure-mv-theme text-[#f3eee5]' : 'pure-ink-theme text-[var(--ink-primary)]'"
       >
@@ -167,9 +171,10 @@
             </div>
           </div>
 
-          <!-- 中：词卷 / 影·MV 模式切换 -->
+          <!-- 中：词卷 / 影·MV 模式切换（5秒无操作自动隐藏） -->
           <div
-            class="flex items-center gap-1 p-1 rounded-sm border backdrop-blur-md shrink-0"
+            class="flex items-center gap-1 p-1 rounded-sm border backdrop-blur-md shrink-0 transition-all duration-500"
+            :class="controlsVisible ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-2 pointer-events-none'"
             :style="
               isMvMode
                 ? 'border-color: rgba(255,255,255,0.14); background: rgba(255,255,255,0.06);'
@@ -216,8 +221,11 @@
             </button>
           </div>
 
-          <!-- 右：水墨动效开关 + 曲单 + 退出 -->
-          <div class="flex items-center justify-end gap-2 flex-1">
+          <!-- 右：水墨动效开关 + 曲单 + 退出（5秒无操作自动隐藏） -->
+          <div
+            class="flex items-center justify-end gap-2 flex-1 transition-all duration-500"
+            :class="controlsVisible ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-2 pointer-events-none'"
+          >
             <button
               v-if="!isMvMode"
               type="button"
@@ -468,8 +476,11 @@
           </div>
         </main>
 
-        <!-- ==================== 底部墨线播控条 ==================== -->
-        <footer class="relative z-20 px-5 sm:px-10 pt-2 pb-6 sm:pb-8">
+        <!-- ==================== 底部墨线播控条（5秒无操作自动隐藏） ==================== -->
+        <footer
+          class="relative z-20 px-5 sm:px-10 pt-2 pb-6 sm:pb-8 transition-all duration-500"
+          :class="controlsVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3 pointer-events-none'"
+        >
           <div class="max-w-4xl mx-auto space-y-3">
             <!-- 细墨线进度条 -->
             <div
@@ -814,6 +825,31 @@ const drawerOpen = ref(false)
 const showMvSubtitle = ref(true)
 const inkFxOn = ref(true)
 const isAdmin = ref(false)
+const controlsVisible = ref(true)
+let idleTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearIdleTimer() {
+  if (idleTimer !== null) {
+    clearTimeout(idleTimer)
+    idleTimer = null
+  }
+}
+
+function scheduleControlsHide() {
+  clearIdleTimer()
+  if (!state.pureOpen || drawerOpen.value || mvBindOpen.value) return
+  idleTimer = setTimeout(() => {
+    if (!drawerOpen.value && !mvBindOpen.value) {
+      controlsVisible.value = false
+    }
+  }, 5000)
+}
+
+function onUserActivity() {
+  if (!state.pureOpen) return
+  controlsVisible.value = true
+  scheduleControlsHide()
+}
 
 const mvBindOpen = ref(false)
 const mvUrlInput = ref('')
@@ -1077,6 +1113,8 @@ watch(
   async ([open, tab], [wasOpen, prevTab]) => {
     if (open) {
       document.body.style.overflow = 'hidden'
+      controlsVisible.value = true
+      scheduleControlsHide()
       api.authMe().then((r) => (isAdmin.value = r.authenticated)).catch(() => {})
       await nextTick()
       startInkLoop()
@@ -1089,6 +1127,8 @@ watch(
         pauseAudioForMv()
       }
     } else {
+      clearIdleTimer()
+      controlsVisible.value = true
       stopInkLoop()
       document.body.style.overflow = ''
       drawerOpen.value = false
@@ -1122,6 +1162,15 @@ watch(
     }
   }
 )
+
+watch([drawerOpen, mvBindOpen], ([dOpen, mOpen]) => {
+  if (dOpen || mOpen) {
+    controlsVisible.value = true
+    clearIdleTimer()
+  } else if (state.pureOpen) {
+    scheduleControlsHide()
+  }
+})
 
 function switchTab(nextTab: 'lyric' | 'mv') {
   if (nextTab === state.pureTab) return
@@ -1289,6 +1338,7 @@ async function onSaveMvUrl() {
 
 function onKeydown(e: KeyboardEvent) {
   if (!state.pureOpen) return
+  onUserActivity()
   const tag = (e.target as HTMLElement | null)?.tagName
   if (tag === 'INPUT' || tag === 'TEXTAREA') return
   if (e.key === 'Escape') {
@@ -1313,6 +1363,7 @@ function onKeydown(e: KeyboardEvent) {
 
 onMounted(() => window.addEventListener('keydown', onKeydown))
 onUnmounted(() => {
+  clearIdleTimer()
   stopInkLoop()
   window.removeEventListener('keydown', onKeydown)
   document.body.style.overflow = ''
