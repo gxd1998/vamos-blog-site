@@ -11,11 +11,13 @@ from app.db import get_db
 from app.deps import require_admin
 from app.services.music_service import (
     AUDIO_EXTS,
+    MV_EXTS,
     parse_audio_metadata,
     remove_media_url,
     save_audio_file,
     save_cover_bytes,
     save_lrc_file,
+    save_mv_file,
 )
 
 router = APIRouter(tags=["music"])
@@ -31,6 +33,7 @@ class TrackUpdatePayload(BaseModel):
     title: str | None = None
     artist: str | None = None
     album: str | None = None
+    mv_url: str | None = None
     playlist_id: int | None = None
     sort_order: int | None = None
 
@@ -111,7 +114,7 @@ async def update_playlist(
 @router.delete("/api/admin/music/playlists/{playlist_id}", dependencies=[Depends(require_admin)])
 async def delete_playlist(playlist_id: int, db: aiosqlite.Connection = Depends(get_db)) -> dict[str, Any]:
     async with db.execute(
-        "SELECT audio_url, lrc_url, cover_url FROM music_tracks WHERE playlist_id = ?",
+        "SELECT audio_url, lrc_url, cover_url, mv_url FROM music_tracks WHERE playlist_id = ?",
         [playlist_id],
     ) as c:
         rows = await c.fetchall()
@@ -119,6 +122,7 @@ async def delete_playlist(playlist_id: int, db: aiosqlite.Connection = Depends(g
         remove_media_url(r["audio_url"])
         remove_media_url(r["lrc_url"])
         remove_media_url(r["cover_url"])
+        remove_media_url(r["mv_url"])
     await db.execute("DELETE FROM music_playlists WHERE id = ?", [playlist_id])
     await db.commit()
     return {"deleted": True, "id": playlist_id}
@@ -147,6 +151,7 @@ async def batch_upload_tracks(
     audio_uploads: list[tuple[str, bytes]] = []
     lrc_by_stem: dict[str, tuple[str, bytes]] = {}
     cover_by_stem: dict[str, tuple[str, bytes]] = {}
+    mv_by_stem: dict[str, tuple[str, bytes]] = {}
 
     for uf in files:
         fname = uf.filename or ""
@@ -161,6 +166,8 @@ async def batch_upload_tracks(
             lrc_by_stem[stem] = (fname, data)
         elif ext in {".jpg", ".jpeg", ".png", ".webp"}:
             cover_by_stem[stem] = (fname, data)
+        elif ext in MV_EXTS:
+            mv_by_stem[stem] = (fname, data)
 
     results: list[dict[str, Any]] = []
     for fname, data in audio_uploads:
@@ -173,6 +180,11 @@ async def batch_upload_tracks(
             lrc_fname, lrc_bytes = lrc_by_stem[stem_key]
             lrc_url = save_lrc_file(lrc_bytes, lrc_fname)
 
+        mv_url = ""
+        if stem_key in mv_by_stem:
+            mv_fname, mv_bytes = mv_by_stem[stem_key]
+            mv_url = save_mv_file(mv_bytes, mv_fname)
+
         cover_url = ""
         if stem_key in cover_by_stem:
             c_fname, c_bytes = cover_by_stem[stem_key]
@@ -182,8 +194,8 @@ async def batch_upload_tracks(
 
         cur = await db.execute(
             """
-            INSERT INTO music_tracks (playlist_id, title, artist, album, cover_url, audio_url, lrc_url, duration)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO music_tracks (playlist_id, title, artist, album, cover_url, audio_url, lrc_url, mv_url, duration)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             [
                 target_pl,
@@ -193,6 +205,7 @@ async def batch_upload_tracks(
                 cover_url,
                 audio_url,
                 lrc_url,
+                mv_url,
                 meta["duration"],
             ],
         )
@@ -204,6 +217,7 @@ async def batch_upload_tracks(
                 "artist": meta["artist"],
                 "duration": meta["duration"],
                 "has_lrc": bool(lrc_url),
+                "has_mv": bool(mv_url),
                 "has_cover": bool(cover_url),
             }
         )
@@ -225,6 +239,24 @@ async def batch_upload_tracks(
             else:
                 results.append({"ok": False, "title": title_stem, "error": "未找到同名歌曲"})
 
+    # 若只传了 MV 视频，尝试按歌名匹配已有曲目关联 MV
+    if not audio_uploads and mv_by_stem:
+        for stem_key, (mv_fname, mv_bytes) in mv_by_stem.items():
+            title_stem = Path(mv_fname).stem.strip()
+            clean_title = title_stem.split(" - ", 1)[1].strip() if " - " in title_stem else title_stem
+            async with db.execute(
+                "SELECT id, mv_url FROM music_tracks WHERE lower(title) IN (?, ?) LIMIT 1",
+                [title_stem.lower(), clean_title.lower()],
+            ) as c:
+                row = await c.fetchone()
+            if row:
+                remove_media_url(row["mv_url"])
+                new_mv = save_mv_file(mv_bytes, mv_fname)
+                await db.execute("UPDATE music_tracks SET mv_url = ? WHERE id = ?", [new_mv, row["id"]])
+                results.append({"ok": True, "id": row["id"], "title": clean_title, "action": "mv_attached"})
+            else:
+                results.append({"ok": False, "title": title_stem, "error": "未找到同名歌曲"})
+
     await db.commit()
     return {"results": results}
 
@@ -239,23 +271,27 @@ async def update_track(
         row = await c.fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="曲目不存在")
+    next_mv = payload.mv_url.strip() if payload.mv_url is not None else row["mv_url"]
+    if payload.mv_url is not None and row["mv_url"] and row["mv_url"] != next_mv:
+        remove_media_url(row["mv_url"])
     await db.execute(
         """
         UPDATE music_tracks
-        SET title = ?, artist = ?, album = ?, playlist_id = ?, sort_order = ?
+        SET title = ?, artist = ?, album = ?, mv_url = ?, playlist_id = ?, sort_order = ?
         WHERE id = ?
         """,
         [
             payload.title.strip() if payload.title is not None else row["title"],
             payload.artist.strip() if payload.artist is not None else row["artist"],
             payload.album.strip() if payload.album is not None else row["album"],
+            next_mv,
             payload.playlist_id if payload.playlist_id is not None else row["playlist_id"],
             payload.sort_order if payload.sort_order is not None else row["sort_order"],
             track_id,
         ],
     )
     await db.commit()
-    return {"updated": True, "id": track_id}
+    return {"updated": True, "id": track_id, "mv_url": next_mv}
 
 
 @router.post("/api/admin/music/tracks/{track_id}/lrc", dependencies=[Depends(require_admin)])
@@ -276,10 +312,49 @@ async def upload_track_lrc(
     return {"lrc_url": lrc_url}
 
 
+@router.post("/api/admin/music/tracks/{track_id}/mv", dependencies=[Depends(require_admin)])
+async def upload_track_mv(
+    track_id: int,
+    file: UploadFile = File(...),
+    db: aiosqlite.Connection = Depends(get_db),
+) -> dict[str, Any]:
+    async with db.execute("SELECT mv_url FROM music_tracks WHERE id = ?", [track_id]) as c:
+        row = await c.fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="曲目不存在")
+    fname = file.filename or f"{track_id}.mp4"
+    ext = Path(fname).suffix.lower()
+    if ext not in MV_EXTS:
+        raise HTTPException(status_code=400, detail="仅支持 mp4 / webm / mov / m4v 格式视频")
+    raw = await file.read()
+    if not raw:
+        raise HTTPException(status_code=400, detail="上传文件为空")
+    remove_media_url(row["mv_url"])
+    mv_url = save_mv_file(raw, fname)
+    await db.execute("UPDATE music_tracks SET mv_url = ? WHERE id = ?", [mv_url, track_id])
+    await db.commit()
+    return {"mv_url": mv_url}
+
+
+@router.delete("/api/admin/music/tracks/{track_id}/mv", dependencies=[Depends(require_admin)])
+async def delete_track_mv(
+    track_id: int,
+    db: aiosqlite.Connection = Depends(get_db),
+) -> dict[str, Any]:
+    async with db.execute("SELECT mv_url FROM music_tracks WHERE id = ?", [track_id]) as c:
+        row = await c.fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="曲目不存在")
+    remove_media_url(row["mv_url"])
+    await db.execute("UPDATE music_tracks SET mv_url = '' WHERE id = ?", [track_id])
+    await db.commit()
+    return {"deleted": True, "id": track_id}
+
+
 @router.delete("/api/admin/music/tracks/{track_id}", dependencies=[Depends(require_admin)])
 async def delete_track(track_id: int, db: aiosqlite.Connection = Depends(get_db)) -> dict[str, Any]:
     async with db.execute(
-        "SELECT audio_url, lrc_url, cover_url FROM music_tracks WHERE id = ?", [track_id]
+        "SELECT audio_url, lrc_url, cover_url, mv_url FROM music_tracks WHERE id = ?", [track_id]
     ) as c:
         row = await c.fetchone()
     if row is None:
@@ -287,6 +362,7 @@ async def delete_track(track_id: int, db: aiosqlite.Connection = Depends(get_db)
     remove_media_url(row["audio_url"])
     remove_media_url(row["lrc_url"])
     remove_media_url(row["cover_url"])
+    remove_media_url(row["mv_url"])
     await db.execute("DELETE FROM music_tracks WHERE id = ?", [track_id])
     await db.commit()
     return {"deleted": True, "id": track_id}

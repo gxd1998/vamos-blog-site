@@ -4,6 +4,7 @@ import { findActiveLyricIndex, parseLrc, type LyricLine } from '@/utils/lrc'
 import { syncNativeAudio } from '@/utils/nativeBridge'
 
 export type PlayMode = 'list' | 'single' | 'shuffle'
+export type PureModeTab = 'lyric' | 'mv'
 
 const audio = new Audio()
 audio.preload = 'metadata'
@@ -21,15 +22,19 @@ const state = reactive({
   lyrics: [] as LyricLine[],
   loading: false,
   initialized: false,
+  pureOpen: false,
+  pureTab: 'lyric' as PureModeTab,
 })
 
 audio.volume = state.volume
 
 audio.addEventListener('timeupdate', () => {
+  if (state.pureOpen && state.pureTab === 'mv') return
   state.currentTime = audio.currentTime
 })
 
 audio.addEventListener('loadedmetadata', () => {
+  if (state.pureOpen && state.pureTab === 'mv') return
   if (Number.isFinite(audio.duration) && audio.duration > 0) {
     state.duration = audio.duration
   }
@@ -41,6 +46,7 @@ audio.addEventListener('play', () => {
 })
 
 audio.addEventListener('pause', () => {
+  if (state.pureOpen && state.pureTab === 'mv') return
   state.isPlaying = false
   syncNativeAudio(false, '', '')
 })
@@ -117,11 +123,76 @@ export async function loadTrack(track: MusicTrack, autoplay = true) {
       album: track.album || '一方隅 · 听雨',
     })
   }
+  // 如果当前处于纯享 MV 模式：新曲有 MV 则交给 <video> 播放，无 MV 则自动切回歌词模式
+  if (state.pureOpen && state.pureTab === 'mv') {
+    if (track.mv_url) {
+      audio.pause()
+      return
+    } else {
+      state.pureTab = 'lyric'
+    }
+  }
   if (autoplay) {
     try {
       await audio.play()
     } catch {
       state.isPlaying = false
+    }
+  }
+}
+
+export function pauseAudioForMv() {
+  if (!audio.paused) {
+    audio.pause()
+  }
+}
+
+export function resumeAudioFromMv(seconds: number, shouldPlay: boolean) {
+  if (!state.currentTrack) return
+  const maxDur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : state.currentTrack.duration || 0
+  const target = maxDur > 0 ? Math.max(0, Math.min(seconds, maxDur - 0.2)) : Math.max(0, seconds)
+  try {
+    audio.currentTime = target
+  } catch {
+    // metadata not ready yet
+  }
+  state.currentTime = target
+  if (maxDur > 0) state.duration = maxDur
+  if (shouldPlay) {
+    audio.play().catch(() => {
+      state.isPlaying = false
+    })
+  } else {
+    state.isPlaying = false
+  }
+}
+
+export function openPureMode(preferredTab?: PureModeTab) {
+  if (!state.currentTrack && state.tracks.length > 0) {
+    loadTrack(state.tracks[0], false)
+  }
+  if (preferredTab === 'mv' && state.currentTrack?.mv_url) {
+    state.pureTab = 'mv'
+  } else {
+    state.pureTab = 'lyric'
+  }
+  state.pureOpen = true
+}
+
+export function closePureMode() {
+  state.pureOpen = false
+  state.pureTab = 'lyric'
+}
+
+export function updateTrackMvLocally(trackId: number, mvUrl: string) {
+  const idx = state.tracks.findIndex((t) => t.id === trackId)
+  if (idx >= 0) {
+    state.tracks[idx] = { ...state.tracks[idx], mv_url: mvUrl }
+  }
+  if (state.currentTrack && state.currentTrack.id === trackId) {
+    state.currentTrack = { ...state.currentTrack, mv_url: mvUrl }
+    if (!mvUrl && state.pureTab === 'mv') {
+      state.pureTab = 'lyric'
     }
   }
 }
@@ -203,5 +274,10 @@ export function usePlayer() {
     cyclePlayMode,
     prevTrack,
     nextTrack,
+    openPureMode,
+    closePureMode,
+    pauseAudioForMv,
+    resumeAudioFromMv,
+    updateTrackMvLocally,
   }
 }

@@ -7,6 +7,7 @@
     </div>
     <SiteFooter />
     <MiniMusicPill />
+    <PurePlayerOverlay />
     <CmdKPalette :open="cmdkOpen" @close="cmdkOpen = false" />
     <ThemeDrawer :open="themeOpen" @close="themeOpen = false" />
 
@@ -53,6 +54,7 @@ import NavHeader from '@/components/NavHeader.vue'
 import SiteFooter from '@/components/SiteFooter.vue'
 import CmdKPalette from '@/components/CmdKPalette.vue'
 import MiniMusicPill from '@/components/MiniMusicPill.vue'
+import PurePlayerOverlay from '@/components/PurePlayerOverlay.vue'
 import ThemeDrawer from '@/components/ThemeDrawer.vue'
 import { linkedPlaylistBanner } from '@/utils/theme'
 import { usePlayer } from '@/stores/player'

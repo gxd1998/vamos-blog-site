@@ -83,6 +83,7 @@ export interface MusicTrack {
   cover_url: string
   audio_url: string
   lrc_url: string
+  mv_url: string
   duration: number
   sort_order: number
   created_at?: string
@@ -344,6 +345,24 @@ export const api = {
       method: 'POST',
       body: formData,
     }),
+  adminUpdateTrack: (
+    id: number,
+    payload: { title?: string; artist?: string; album?: string; mv_url?: string; playlist_id?: number; sort_order?: number }
+  ) =>
+    request<{ updated: boolean; id: number; mv_url?: string }>(`/api/admin/music/tracks/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  adminUploadTrackMv: (id: number, file: File) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    return request<{ mv_url: string }>(`/api/admin/music/tracks/${id}/mv`, {
+      method: 'POST',
+      body: fd,
+    })
+  },
+  adminDeleteTrackMv: (id: number) =>
+    request<{ deleted: boolean; id: number }>(`/api/admin/music/tracks/${id}/mv`, { method: 'DELETE' }),
   adminDeleteTrack: (id: number) =>
     request<{ deleted: boolean }>(`/api/admin/music/tracks/${id}`, { method: 'DELETE' }),
 

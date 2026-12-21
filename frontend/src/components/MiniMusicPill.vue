@@ -47,6 +47,15 @@
       <div class="flex items-center gap-1 shrink-0">
         <button
           type="button"
+          @click="openPureMode()"
+          class="w-7 h-7 rounded-full flex items-center justify-center text-[var(--ink-secondary)] hover:text-[var(--seal-red)] cursor-pointer"
+          title="全屏纯享"
+          aria-label="全屏纯享"
+        >
+          <Maximize2 class="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
           @click="togglePlay"
           class="w-8 h-8 rounded-full flex items-center justify-center text-[#f7f4ee] cursor-pointer transition hover:opacity-90"
           style="background: var(--seal-red);"
@@ -71,14 +80,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { Pause, Play, SkipForward } from 'lucide-vue-next'
+import { Maximize2, Pause, Play, SkipForward } from 'lucide-vue-next'
 import { usePlayer } from '@/stores/player'
 
 const route = useRoute()
-const { state, currentLyricText, togglePlay, nextTrack } = usePlayer()
+const { state, currentLyricText, togglePlay, nextTrack, openPureMode } = usePlayer()
 
 const visible = computed(() => {
-  if (route.path.startsWith('/music') || route.path.startsWith('/novel/read')) return false
+  if (state.pureOpen || route.path.startsWith('/music') || route.path.startsWith('/novel/read')) return false
   return Boolean(state.currentTrack && (state.isPlaying || state.currentTime > 0))
 })
 </script>

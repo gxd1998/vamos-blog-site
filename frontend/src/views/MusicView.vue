@@ -22,11 +22,22 @@
         </button>
         <button
           type="button"
-          @click="pureMode = !pureMode"
-          class="px-3 py-1.5 rounded-sm border font-serif-cn cursor-pointer hover:border-[var(--seal-red)]"
-          style="border-color: var(--line-strong); color: var(--ink-secondary);"
+          @click="openPureMode('lyric')"
+          class="px-3.5 py-1.5 rounded-sm border font-serif-cn cursor-pointer hover:border-[var(--seal-red)] flex items-center gap-1.5"
+          style="border-color: var(--line-strong); color: var(--ink-primary);"
         >
-          {{ pureMode ? '展开曲单' : '纯净听歌' }}
+          <Maximize2 class="w-3.5 h-3.5" />
+          全屏纯享
+        </button>
+        <button
+          v-if="state.currentTrack?.mv_url"
+          type="button"
+          @click="openPureMode('mv')"
+          class="px-3 py-1.5 rounded-sm border font-serif-cn cursor-pointer flex items-center gap-1"
+          style="border-color: var(--seal-red); color: var(--seal-red); background: var(--seal-red-soft);"
+        >
+          <Film class="w-3.5 h-3.5" />
+          看 MV
         </button>
       </div>
     </header>
@@ -40,10 +51,10 @@
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 class="font-serif-cn text-sm font-bold text-[var(--ink-primary)]">
-            批量传歌入库（支持 MP3 / FLAC / M4A / WAV + 同名 .lrc 歌词）
+            批量传歌入库（支持 MP3 / FLAC / M4A / WAV + 同名 .lrc 歌词 / .mp4 MV）
           </h2>
           <p class="text-xs text-[var(--ink-muted)] mt-0.5">
-            自动读取歌名、歌手、专辑、时长与内嵌封面；音频直接走 Nginx Range 静态流，拖进度零延迟。
+            自动读取歌名、歌手、专辑、时长与内嵌封面；也可单独拖入同名 .lrc 或 .mp4 自动关联到已有曲目。
           </p>
         </div>
         <select
@@ -77,7 +88,7 @@
         <input
           ref="fileInputRef"
           type="file"
-          accept=".mp3,.flac,.m4a,.wav,.ogg,.aac,.opus,.lrc,.jpg,.jpeg,.png,.webp"
+          accept=".mp3,.flac,.m4a,.wav,.ogg,.aac,.opus,.lrc,.mp4,.webm,.mov,.m4v,.jpg,.jpeg,.png,.webp"
           multiple
           class="hidden"
           @change="onPickMusic"
@@ -93,7 +104,19 @@
         >
           <span>{{ r.title }} <span v-if="r.artist" class="text-[var(--ink-muted)]">· {{ r.artist }}</span></span>
           <span :style="{ color: r.ok ? 'var(--celadon)' : 'var(--seal-red)' }">
-            {{ r.ok ? (r.has_lrc ? '已入库（含歌词）' : '已入库') : r.error }}
+            {{
+              r.ok
+                ? r.action === 'mv_attached'
+                  ? 'MV 已关联'
+                  : r.action === 'lrc_attached'
+                    ? '歌词已补全'
+                    : r.has_mv
+                      ? '已入库（含MV）'
+                      : r.has_lrc
+                        ? '已入库（含歌词）'
+                        : '已入库'
+                : r.error
+            }}
           </span>
         </div>
       </div>
@@ -419,7 +442,17 @@
               </div>
             </div>
 
-            <div class="flex items-center gap-3 shrink-0 text-xs">
+            <div class="flex items-center gap-2.5 shrink-0 text-xs">
+              <button
+                v-if="t.mv_url"
+                type="button"
+                @click.stop="playTrackMv(t)"
+                class="px-1.5 py-0.5 rounded-[2px] font-mono-num text-[11px] cursor-pointer hover:opacity-85"
+                style="background: var(--seal-red-soft); color: var(--seal-red);"
+                title="进入纯享模式播放 MV"
+              >
+                MV
+              </button>
               <span
                 v-if="t.lrc_url"
                 class="px-1.5 py-0.5 rounded-[2px] font-mono-num text-[11px]"
@@ -430,6 +463,16 @@
               <span class="font-mono-num text-[var(--ink-muted)]">
                 {{ t.duration ? formatDuration(t.duration) : '--:--' }}
               </span>
+              <button
+                v-if="isAdmin"
+                type="button"
+                @click.stop="openMvModal(t)"
+                class="px-1.5 py-0.5 rounded-[2px] border text-[11px] font-serif-cn cursor-pointer hover:border-[var(--seal-red)]"
+                style="border-color: var(--line-hair); color: var(--ink-secondary);"
+                :title="t.mv_url ? '修改或移除关联 MV' : '上传或关联 MV 视频'"
+              >
+                {{ t.mv_url ? '改MV' : '+MV' }}
+              </button>
               <button
                 v-if="isAdmin"
                 type="button"
@@ -444,12 +487,91 @@
         </div>
       </div>
     </section>
+
+    <!-- 管理员：单曲 MV 关联弹窗 -->
+    <Teleport to="body">
+      <div
+        v-if="mvModalTrack"
+        @click.self="mvModalTrack = null"
+        class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+      >
+        <div
+          class="w-full max-w-md paper-card rounded-sm p-5 space-y-4 shadow-2xl"
+          style="background: var(--bg-card-solid); border-color: var(--line-strong);"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="font-serif-cn text-base font-bold text-[var(--ink-primary)] truncate">
+              关联 MV · {{ mvModalTrack.title }}
+            </h3>
+            <button
+              type="button"
+              @click="mvModalTrack = null"
+              class="text-sm text-[var(--ink-muted)] hover:text-[var(--ink-primary)] cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
+
+          <div class="space-y-3 text-xs">
+            <div>
+              <label class="block text-[var(--ink-muted)] mb-1.5">
+                方式一：上传本地 MV 视频（mp4 / webm / mov，≤150MB）
+              </label>
+              <input
+                type="file"
+                accept=".mp4,.webm,.mov,.m4v"
+                :disabled="mvSubmitting"
+                @change="onUploadTrackMvFile"
+                class="w-full text-xs text-[var(--ink-primary)]"
+              />
+            </div>
+
+            <div class="pt-3 border-t space-y-2" style="border-color: var(--line-hair);">
+              <label class="block text-[var(--ink-muted)]">
+                方式二：填写视频直链 URL（例如 NAS/外链 mp4）
+              </label>
+              <div class="flex gap-2">
+                <input
+                  v-model="mvUrlDraft"
+                  type="text"
+                  placeholder="https://... 或 /media/music/mv/xxx.mp4"
+                  class="flex-1 px-2.5 py-1.5 rounded-sm border bg-transparent text-[var(--ink-primary)] outline-none focus:border-[var(--seal-red)]"
+                  style="border-color: var(--line-strong);"
+                />
+                <button
+                  type="button"
+                  :disabled="mvSubmitting"
+                  @click="saveTrackMvUrl"
+                  class="px-3.5 py-1.5 rounded-sm ink-seal font-serif-cn cursor-pointer disabled:opacity-50"
+                >
+                  {{ mvSubmitting ? '保存中' : '保存' }}
+                </button>
+              </div>
+            </div>
+
+            <div v-if="mvModalTrack.mv_url" class="pt-2 flex items-center justify-between">
+              <span class="text-[var(--ink-muted)] truncate max-w-[260px]">当前：{{ mvModalTrack.mv_url }}</span>
+              <button
+                type="button"
+                :disabled="mvSubmitting"
+                @click="clearTrackMv"
+                class="text-[var(--seal-red)] hover:underline cursor-pointer shrink-0"
+              >
+                解绑并删除
+              </button>
+            </div>
+
+            <div v-if="mvFeedback" class="text-[var(--seal-red)]">{{ mvFeedback }}</div>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </main>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { Pause, Play, SkipBack, SkipForward, Trash2, Upload, Volume2 } from 'lucide-vue-next'
+import { Film, Maximize2, Pause, Play, SkipBack, SkipForward, Trash2, Upload, Volume2 } from 'lucide-vue-next'
 import { api, type MusicPlaylist, type MusicTrack } from '@/api'
 import { usePlayer } from '@/stores/player'
 import { formatDuration } from '@/utils/lrc'
@@ -466,10 +588,16 @@ const {
   cyclePlayMode,
   prevTrack,
   nextTrack,
+  openPureMode,
+  updateTrackMvLocally,
 } = usePlayer()
 
 const isAdmin = ref(false)
 const pureMode = ref(false)
+const mvModalTrack = ref<MusicTrack | null>(null)
+const mvUrlDraft = ref('')
+const mvSubmitting = ref(false)
+const mvFeedback = ref('')
 const uploadOpen = ref(false)
 const uploadPlaylistId = ref<number | null>(null)
 const dragging = ref(false)
@@ -556,6 +684,69 @@ async function removeTrack(t: MusicTrack) {
   if (!window.confirm(`确认删除《${t.title}》？`)) return
   await api.adminDeleteTrack(t.id)
   await refreshPlaylists(state.activePlaylistId ?? undefined)
+}
+
+async function playTrackMv(t: MusicTrack) {
+  await playTrack(t)
+  openPureMode('mv')
+}
+
+function openMvModal(t: MusicTrack) {
+  mvModalTrack.value = t
+  mvUrlDraft.value = t.mv_url || ''
+  mvFeedback.value = ''
+}
+
+async function onUploadTrackMvFile(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  const track = mvModalTrack.value
+  if (!file || !track) return
+  mvSubmitting.value = true
+  mvFeedback.value = '正在上传 MV 视频，请稍候…'
+  try {
+    const res = await api.adminUploadTrackMv(track.id, file)
+    updateTrackMvLocally(track.id, res.mv_url)
+    mvModalTrack.value = null
+  } catch (err: any) {
+    mvFeedback.value = err?.message || '上传失败'
+  } finally {
+    mvSubmitting.value = false
+    input.value = ''
+  }
+}
+
+async function saveTrackMvUrl() {
+  const track = mvModalTrack.value
+  if (!track) return
+  mvSubmitting.value = true
+  mvFeedback.value = ''
+  try {
+    const url = mvUrlDraft.value.trim()
+    const res = await api.adminUpdateTrack(track.id, { mv_url: url })
+    updateTrackMvLocally(track.id, res.mv_url ?? url)
+    mvModalTrack.value = null
+  } catch (err: any) {
+    mvFeedback.value = err?.message || '保存失败'
+  } finally {
+    mvSubmitting.value = false
+  }
+}
+
+async function clearTrackMv() {
+  const track = mvModalTrack.value
+  if (!track) return
+  mvSubmitting.value = true
+  mvFeedback.value = ''
+  try {
+    await api.adminDeleteTrackMv(track.id)
+    updateTrackMvLocally(track.id, '')
+    mvModalTrack.value = null
+  } catch (err: any) {
+    mvFeedback.value = err?.message || '删除失败'
+  } finally {
+    mvSubmitting.value = false
+  }
 }
 
 onMounted(async () => {

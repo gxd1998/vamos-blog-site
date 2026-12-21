@@ -15,6 +15,7 @@ from app.config import get_settings
 logger = logging.getLogger(__name__)
 
 AUDIO_EXTS = {".mp3", ".flac", ".m4a", ".wav", ".ogg", ".aac", ".opus"}
+MV_EXTS = {".mp4", ".webm", ".mov", ".m4v"}
 
 
 def _safe_filename(name: str, default_ext: str) -> str:
@@ -133,6 +134,15 @@ def save_lrc_file(raw_bytes: bytes, filename: str) -> str:
         saved_name = f"{Path(saved_name).stem}.lrc"
     (lrc_dir / saved_name).write_text(text, encoding="utf-8")
     return f"/media/music/lyric/{saved_name}"
+
+
+def save_mv_file(raw_bytes: bytes, filename: str) -> str:
+    settings = get_settings()
+    mv_dir = settings.music_path / "mv"
+    mv_dir.mkdir(parents=True, exist_ok=True)
+    saved_name = _safe_filename(filename, ".mp4")
+    (mv_dir / saved_name).write_bytes(raw_bytes)
+    return f"/media/music/mv/{saved_name}"
 
 
 def remove_media_url(url: str) -> None:

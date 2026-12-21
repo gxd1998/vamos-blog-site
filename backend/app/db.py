@@ -78,6 +78,7 @@ CREATE TABLE IF NOT EXISTS music_tracks (
     cover_url   TEXT    NOT NULL DEFAULT '',
     audio_url   TEXT    NOT NULL,
     lrc_url     TEXT    NOT NULL DEFAULT '',
+    mv_url      TEXT    NOT NULL DEFAULT '',
     duration    INTEGER NOT NULL DEFAULT 0,
     sort_order  INTEGER NOT NULL DEFAULT 0,
     created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
@@ -242,6 +243,11 @@ async def init_db() -> None:
         await conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_novel_progress_reader ON novel_progress(reader_id, updated_at DESC)"
         )
+        # 兼容旧库：为 music_tracks 补充 mv_url 字段
+        async with conn.execute("PRAGMA table_info(music_tracks)") as c:
+            mt_cols = [r["name"] for r in await c.fetchall()]
+        if mt_cols and "mv_url" not in mt_cols:
+            await conn.execute("ALTER TABLE music_tracks ADD COLUMN mv_url TEXT NOT NULL DEFAULT ''")
         # 确保至少存在一个默认歌单
         async with conn.execute("SELECT COUNT(*) AS cnt FROM music_playlists") as c:
             if (await c.fetchone())["cnt"] == 0:
