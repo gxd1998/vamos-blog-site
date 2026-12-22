@@ -325,6 +325,54 @@ export const api = {
     }),
   adminDeleteTag: (id: number) =>
     request<{ deleted: boolean }>(`/api/admin/tags/${id}`, { method: 'DELETE' }),
+  adminAccessLogs: (params: { scope?: 'novel' | 'all'; days?: number; hide_bots?: boolean; limit?: number } = {}) => {
+    const qs = new URLSearchParams()
+    if (params.scope) qs.set('scope', params.scope)
+    if (params.days) qs.set('days', String(params.days))
+    if (params.hide_bots !== undefined) qs.set('hide_bots', String(params.hide_bots))
+    if (params.limit) qs.set('limit', String(params.limit))
+    return request<{
+      scope: string
+      days: number
+      hide_bots: boolean
+      summary: {
+        total_hits: number
+        human_hits: number
+        bot_hits: number
+        unique_ips: number
+        daily: { date: string; human: number; bot: number }[]
+      }
+      readers: {
+        reader_id: string
+        label: string
+        book_count: number
+        last_book: string
+        last_chapter: number
+        last_read_at: string
+      }[]
+      devices: {
+        ip: string
+        device: string
+        is_bot: boolean
+        hits: number
+        last_seen: string
+        books: string[]
+      }[]
+      recent: {
+        time: string
+        ip: string
+        device: string
+        method: string
+        path: string
+        action: string
+        book_title: string
+        status: number
+        is_bot: boolean
+      }[]
+    }>(`/api/admin/access-logs?${qs.toString()}`)
+  },
+  adminCleanupBotProgress: () =>
+    request<{ deleted: number }>('/api/admin/novel/cleanup-bot-progress', { method: 'POST' }),
 
   // 音乐留声机
   musicPlaylists: () => request<MusicPlaylist[]>('/api/music/playlists'),

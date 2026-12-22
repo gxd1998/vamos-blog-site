@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.config import get_settings
 from app.db import init_db
-from app.routers import admin_blog, auth, blog, calendar, chronicle, homelab, music, novel, themes, weather
+from app.routers import admin_blog, admin_logs, auth, blog, calendar, chronicle, homelab, music, novel, themes, weather
 from app.services.calendar_service import calendar_service
 from app.services.novel_service import novel_service
 from app.services.weather_service import weather_service
@@ -60,9 +60,18 @@ async def http_exception_handler(_request: Request, exc: HTTPException) -> JSONR
     )
 
 
+@app.middleware("http")
+async def add_robots_header(request: Request, call_next):
+    resp = await call_next(request)
+    if request.url.path.startswith("/api/novel") or request.url.path.startswith("/api/admin"):
+        resp.headers["X-Robots-Tag"] = "noindex, nofollow"
+    return resp
+
+
 app.include_router(auth.router)
 app.include_router(blog.router)
 app.include_router(admin_blog.router)
+app.include_router(admin_logs.router)
 app.include_router(weather.router)
 app.include_router(calendar.router)
 app.include_router(music.router)

@@ -173,6 +173,14 @@
           >
             分类与标签 ({{ categories.length }} / {{ tags.length }})
           </button>
+          <button
+            type="button"
+            @click="openLogsTab"
+            class="pb-2.5 border-b-2 transition cursor-pointer"
+            :class="activeTab === 'logs' ? 'border-[var(--seal-red)] text-[var(--seal-red)] font-semibold' : 'border-transparent text-[var(--ink-muted)]'"
+          >
+            访客记录
+          </button>
         </div>
 
         <!-- 文稿列表 -->
@@ -230,7 +238,7 @@
         </div>
 
         <!-- 分类与标签管理 -->
-        <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div v-else-if="activeTab === 'taxonomy'" class="grid grid-cols-1 md:grid-cols-2 gap-5">
           <div class="paper-card rounded-sm p-5 space-y-4">
             <h3 class="font-serif-cn font-bold text-sm text-[var(--ink-primary)]">门类管理</h3>
             <form @submit.prevent="addCategory" class="flex gap-2">
@@ -278,6 +286,203 @@
                 <span># {{ t.name }}</span>
                 <button type="button" @click="delTag(t.id)" class="text-[var(--seal-red)] cursor-pointer">×</button>
               </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 访客记录面板 -->
+        <div v-else class="space-y-5">
+          <!-- 筛选栏 -->
+          <div class="paper-card rounded-sm p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div class="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                @click="setLogScope('novel')"
+                class="px-3 py-1 rounded-sm border font-serif-cn cursor-pointer transition"
+                :class="logScope === 'novel' ? 'ink-seal border-transparent' : ''"
+                :style="logScope !== 'novel' ? 'border-color: var(--line-hair); color: var(--ink-secondary);' : undefined"
+              >
+                藏书阁 /novel
+              </button>
+              <button
+                type="button"
+                @click="setLogScope('all')"
+                class="px-3 py-1 rounded-sm border font-serif-cn cursor-pointer transition"
+                :class="logScope === 'all' ? 'ink-seal border-transparent' : ''"
+                :style="logScope !== 'all' ? 'border-color: var(--line-hair); color: var(--ink-secondary);' : undefined"
+              >
+                全站访问
+              </button>
+
+              <select
+                v-model.number="logDays"
+                @change="loadAccessLogs"
+                class="px-2.5 py-1 rounded-sm border bg-transparent text-[var(--ink-primary)]"
+                style="border-color: var(--line-hair);"
+              >
+                <option :value="3">最近 3 天</option>
+                <option :value="7">最近 7 天</option>
+                <option :value="14">最近 14 天</option>
+                <option :value="30">最近 30 天</option>
+              </select>
+
+              <label class="inline-flex items-center gap-1.5 cursor-pointer text-[var(--ink-secondary)] ml-1">
+                <input v-model="logHideBots" type="checkbox" @change="loadAccessLogs" />
+                <span>过滤爬虫</span>
+              </label>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                @click="cleanupBots"
+                :disabled="cleaningBots"
+                class="px-2.5 py-1 rounded-sm border font-serif-cn cursor-pointer hover:border-[var(--seal-red)] disabled:opacity-50"
+                style="border-color: var(--line-hair); color: var(--ink-secondary);"
+                title="清理爬虫遗留的一次性 dev_xxx 阅读进度"
+              >
+                {{ cleaningBots ? '清理中…' : '清理爬虫进度' }}
+              </button>
+              <button
+                type="button"
+                @click="loadAccessLogs"
+                :disabled="logsLoading"
+                class="px-3 py-1 rounded-sm ink-seal font-serif-cn cursor-pointer disabled:opacity-50"
+              >
+                {{ logsLoading ? '刷新中…' : '刷新' }}
+              </button>
+            </div>
+          </div>
+
+          <div v-if="logMsg" class="text-xs font-serif-cn" style="color: var(--celadon);">{{ logMsg }}</div>
+
+          <!-- 核心统计 -->
+          <div v-if="accessLogs" class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div class="paper-card rounded-sm p-4">
+              <div class="text-xs text-[var(--ink-muted)] font-serif-cn">真实请求</div>
+              <div class="text-2xl font-mono-num font-bold text-[var(--ink-primary)] mt-1">
+                {{ accessLogs.summary.human_hits }}
+              </div>
+            </div>
+            <div class="paper-card rounded-sm p-4">
+              <div class="text-xs text-[var(--ink-muted)] font-serif-cn">独立访客 IP</div>
+              <div class="text-2xl font-mono-num font-bold text-[var(--celadon)] mt-1">
+                {{ accessLogs.summary.unique_ips }}
+              </div>
+            </div>
+            <div class="paper-card rounded-sm p-4">
+              <div class="text-xs text-[var(--ink-muted)] font-serif-cn">已过滤爬虫</div>
+              <div class="text-2xl font-mono-num font-bold text-[var(--seal-red)] mt-1">
+                {{ accessLogs.summary.bot_hits }}
+              </div>
+            </div>
+            <div class="paper-card rounded-sm p-4">
+              <div class="text-xs text-[var(--ink-muted)] font-serif-cn">活跃阅读账号</div>
+              <div class="text-2xl font-mono-num font-bold text-[var(--ink-primary)] mt-1">
+                {{ accessLogs.readers.length }}
+              </div>
+            </div>
+          </div>
+
+          <!-- 活跃阅读进度（按阅读身份） -->
+          <div v-if="accessLogs && accessLogs.readers.length" class="paper-card rounded-sm p-4 space-y-2.5">
+            <div class="text-xs font-serif-cn font-bold text-[var(--ink-primary)]">
+              藏书阁活跃阅读身份（数据库进度）
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+              <div
+                v-for="rd in accessLogs.readers"
+                :key="rd.reader_id"
+                class="p-2.5 rounded-sm border flex items-center justify-between gap-2"
+                style="border-color: var(--line-hair);"
+              >
+                <div class="min-w-0">
+                  <div class="font-serif-cn font-semibold text-[var(--ink-primary)] truncate">
+                    {{ rd.label }}
+                    <span class="font-mono-num text-[var(--ink-muted)] font-normal">({{ rd.book_count }} 本)</span>
+                  </div>
+                  <div class="text-[11px] text-[var(--ink-muted)] truncate mt-0.5">
+                    最近：《{{ rd.last_book || '未知' }}》第 {{ rd.last_chapter }} 章
+                  </div>
+                </div>
+                <span class="font-mono-num text-[11px] text-[var(--ink-muted)] shrink-0">
+                  {{ rd.last_read_at.slice(5, 16) }}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 访客设备汇总 -->
+          <div v-if="accessLogs" class="paper-card rounded-sm overflow-hidden">
+            <div class="px-4 py-3 border-b text-xs font-serif-cn font-bold text-[var(--ink-primary)]" style="border-color: var(--line-hair);">
+              访客设备汇总（共 {{ accessLogs.devices.length }} 组）
+            </div>
+            <div v-if="!accessLogs.devices.length" class="p-6 text-center text-xs text-[var(--ink-muted)]">
+              该时间段内暂无匹配的访问记录
+            </div>
+            <div v-else class="divide-y text-xs" style="border-color: var(--line-hair);">
+              <div
+                v-for="d in accessLogs.devices"
+                :key="`${d.ip}-${d.device}`"
+                class="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                style="border-color: var(--line-hair);"
+              >
+                <div class="min-w-0 space-y-0.5">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="font-mono-num font-semibold text-[var(--ink-primary)]">{{ d.ip }}</span>
+                    <span
+                      class="px-1.5 py-0.5 rounded-[2px] text-[11px]"
+                      :style="
+                        d.is_bot
+                          ? 'background: var(--seal-red-soft); color: var(--seal-red);'
+                          : 'background: var(--celadon-soft); color: var(--celadon);'
+                      "
+                    >
+                      {{ d.device }}
+                    </span>
+                  </div>
+                  <div v-if="d.books.length" class="text-[11px] text-[var(--ink-muted)] truncate">
+                    读过：{{ d.books.join('、') }}
+                  </div>
+                </div>
+                <div class="flex items-center gap-3 font-mono-num text-[11px] text-[var(--ink-muted)] shrink-0">
+                  <span>{{ d.hits }} 次</span>
+                  <span>{{ d.last_seen.slice(5, 16) }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 最近访问明细 -->
+          <div v-if="accessLogs" class="paper-card rounded-sm overflow-hidden">
+            <div class="px-4 py-3 border-b text-xs font-serif-cn font-bold text-[var(--ink-primary)]" style="border-color: var(--line-hair);">
+              最近访问明细（最新 {{ accessLogs.recent.length }} 条）
+            </div>
+            <div v-if="!accessLogs.recent.length" class="p-6 text-center text-xs text-[var(--ink-muted)]">
+              暂无明细记录
+            </div>
+            <div v-else class="divide-y text-xs max-h-[460px] overflow-y-auto" style="border-color: var(--line-hair);">
+              <div
+                v-for="(ev, idx) in accessLogs.recent"
+                :key="`${ev.time}-${idx}`"
+                class="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2"
+                style="border-color: var(--line-hair);"
+              >
+                <div class="min-w-0 flex flex-wrap items-center gap-2">
+                  <span class="font-mono-num text-[11px] text-[var(--ink-muted)]">{{ ev.time.slice(5) }}</span>
+                  <span class="font-mono-num text-[var(--ink-secondary)]">{{ ev.ip }}</span>
+                  <span class="text-[11px] text-[var(--celadon)]">{{ ev.device }}</span>
+                  <span class="font-serif-cn text-[var(--ink-primary)] font-medium">
+                    {{ ev.action }}<template v-if="ev.book_title"> · 《{{ ev.book_title }}》</template>
+                  </span>
+                </div>
+                <span
+                  class="font-mono-num text-[11px] shrink-0"
+                  :style="{ color: ev.status < 400 ? 'var(--ink-muted)' : 'var(--seal-red)' }"
+                >
+                  {{ ev.status }}
+                </span>
+              </div>
             </div>
           </div>
         </div>
@@ -366,10 +571,18 @@ const password = ref('')
 const loginErr = ref('')
 const loginLoading = ref(false)
 
-const activeTab = ref<'articles' | 'taxonomy'>('articles')
+const activeTab = ref<'articles' | 'taxonomy' | 'logs'>('articles')
 const articles = ref<ArticleItem[]>([])
 const categories = ref<Category[]>([])
 const tags = ref<Tag[]>([])
+
+const logScope = ref<'novel' | 'all'>('novel')
+const logDays = ref(7)
+const logHideBots = ref(true)
+const logsLoading = ref(false)
+const cleaningBots = ref(false)
+const logMsg = ref('')
+const accessLogs = ref<Awaited<ReturnType<typeof api.adminAccessLogs>> | null>(null)
 
 const fileInputRef = ref<HTMLInputElement | null>(null)
 const dragging = ref(false)
@@ -546,6 +759,47 @@ async function addTag() {
 async function delTag(id: number) {
   await api.adminDeleteTag(id)
   await refreshAll()
+}
+
+function openLogsTab() {
+  activeTab.value = 'logs'
+  if (!accessLogs.value) loadAccessLogs()
+}
+
+function setLogScope(next: 'novel' | 'all') {
+  logScope.value = next
+  loadAccessLogs()
+}
+
+async function loadAccessLogs() {
+  logsLoading.value = true
+  logMsg.value = ''
+  try {
+    accessLogs.value = await api.adminAccessLogs({
+      scope: logScope.value,
+      days: logDays.value,
+      hide_bots: logHideBots.value,
+      limit: 120,
+    })
+  } catch (err: any) {
+    logMsg.value = err?.message || '加载访客记录失败'
+  } finally {
+    logsLoading.value = false
+  }
+}
+
+async function cleanupBots() {
+  cleaningBots.value = true
+  logMsg.value = ''
+  try {
+    const res = await api.adminCleanupBotProgress()
+    logMsg.value = `已清理 ${res.deleted} 条爬虫垃圾阅读进度`
+    await loadAccessLogs()
+  } catch (err: any) {
+    logMsg.value = err?.message || '清理失败'
+  } finally {
+    cleaningBots.value = false
+  }
 }
 
 onMounted(async () => {

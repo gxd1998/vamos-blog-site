@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -26,6 +27,19 @@ class BookInfoPayload(BaseModel):
     title: str
     author: str = ""
     status: int | None = None
+
+
+_BOT_UA_RE = re.compile(
+    r"spider|bot|crawl|slurp|bingpreview|headless|python-requests|curl|wget|bytespider|semrush|ahrefs|petalbot|yandex",
+    re.IGNORECASE,
+)
+
+
+def _is_bot_request(request: Request) -> bool:
+    ua = (request.headers.get("user-agent") or "").strip()
+    if not ua or ua.lower() in ("android", "ios", "mozilla/5.0"):
+        return True
+    return bool(_BOT_UA_RE.search(ua))
 
 
 def _resolve_reader_id(request: Request) -> str:
@@ -218,6 +232,8 @@ async def save_progress(
     request: Request,
     db: aiosqlite.Connection = Depends(get_db),
 ) -> dict[str, Any]:
+    if _is_bot_request(request):
+        return {"saved": False, "reason": "bot_ignored"}
     reader_id = _resolve_reader_id(request)
     book = await _find_book(db, book_ref)
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
