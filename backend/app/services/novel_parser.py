@@ -7,10 +7,20 @@ import xml.etree.ElementTree as ET
 import zipfile
 from dataclasses import dataclass
 
-# 标准中文章节标题（第X章/回/节，含可选番外/序章/楔子/尾声）
+# tomato-novel-downloader 导出的标准分隔格式（头部 ====，每章结尾 ----）
+TOMATO_HEADER_SEP_RE = re.compile(r"\n={20,}\n+")
+TOMATO_CHAPTER_SEP_RE = re.compile(r"\n-{20,}(?:\n+|$)")
+VOLUME_BANNER_RE = re.compile(r"^【[^】]{1,40}】$")
+
+# 标准中文章节标题（第X章/回/节/卷，含可选番外/序章/楔子/尾声）
+# 要求单位字后必须为行尾或标题分隔符，避免误切正文中的「第一回合，…」「第一节课…」「第三章上写的是…」等句子
 STANDARD_CHAPTER_RE = re.compile(
-    r"^[\u3000 \t\ufeff]*(?:第[ \t\u3000]*[0-9零一二三四五六七八九十百千万两]+[ \t\u3000]*[章回节卷][：: \t\u3000]*[^\n]*"
-    r"|(?:序章|楔子|引子|尾声|终章|番外(?:[ \t\u3000：:0-9一二三四五六七八九十]+)?)[：: \t\u3000]*[^\n]*)$",
+    r"^[ \t\u3000\ufeff]*(?:"
+    r"第[ \t\u3000]*[0-9零一二三四五六七八九十百千万两〇]+[ \t\u3000]*[章回节卷]"
+    r"(?:[ \t\u3000：:、·\-—（(\[【][^\n]{0,45})?"
+    r"|(?:序章|楔子|引子|尾声|终章|番外(?:[ \t\u3000：:0-9零一二三四五六七八九十]+)?)"
+    r"(?:[ \t\u3000：:、·\-—（(\[【][^\n]{0,45})?"
+    r")[ \t\u3000]*$",
     re.MULTILINE,
 )
 
@@ -45,11 +55,53 @@ def decode_txt_bytes(raw: bytes) -> str:
         return raw.decode("gb18030", errors="replace")
 
 
+def _parse_tomato_txt_chapters(text: str) -> list[ParsedChapter] | None:
+    """优先按 tomato-novel-downloader 的明确分隔线精确切章，彻底避免误切正文句子。"""
+    hdr = TOMATO_HEADER_SEP_RE.search(text[:10000])
+    if not hdr:
+        return None
+    body_text = text[hdr.end() :]
+    if len(TOMATO_CHAPTER_SEP_RE.findall(body_text)) < 3:
+        return None
+
+    chapters: list[ParsedChapter] = []
+    for blk in TOMATO_CHAPTER_SEP_RE.split(body_text):
+        blk = blk.strip()
+        if not blk:
+            continue
+        lines = blk.split("\n")
+        idx = 0
+        while idx < len(lines) and not lines[idx].strip():
+            idx += 1
+        # 跳过章节前的独立卷标行（如「【第一卷：我听到了你们】」），前提是后面仍有标题行
+        while (
+            idx + 1 < len(lines)
+            and VOLUME_BANNER_RE.match(lines[idx].strip())
+            and any(ln.strip() for ln in lines[idx + 1 :])
+        ):
+            idx += 1
+            while idx < len(lines) and not lines[idx].strip():
+                idx += 1
+        if idx >= len(lines):
+            continue
+        title = lines[idx].strip()
+        body = "\n".join(lines[idx + 1 :]).strip()
+        if not title and not body:
+            continue
+        chapters.append(ParsedChapter(len(chapters) + 1, title or f"第 {len(chapters) + 1} 章", body, len(body)))
+    return chapters or None
+
+
 def parse_txt_chapters(raw: bytes) -> list[ParsedChapter]:
     text = decode_txt_bytes(raw).replace("\ufeff", "").replace("\r\n", "\n").replace("\r", "\n")
 
-    # 优先使用标准「第X章/回/节」标题；若能识别出 >= 3 章，则绝不误切正文中的「1. xxx」列表
-    matches = list(STANDARD_CHAPTER_RE.finditer(text))
+    # 1. 优先识别 tomato-novel-downloader 标准分隔线格式（100% 与官方目录对齐）
+    tomato_chapters = _parse_tomato_txt_chapters(text)
+    if tomato_chapters:
+        return tomato_chapters
+
+    # 2. 通用 TXT：优先使用严格「第X章/回/节/卷」标题；若能识别出 >= 3 章，则绝不误切正文中的「1. xxx」列表
+    matches = [m for m in STANDARD_CHAPTER_RE.finditer(text) if len(m.group(0).strip()) <= 50]
     if len(matches) < 3:
         numeric_matches = list(NUMERIC_CHAPTER_RE.finditer(text))
         if len(numeric_matches) > len(matches):
@@ -67,7 +119,13 @@ def parse_txt_chapters(raw: bytes) -> list[ParsedChapter]:
         start = m.end()
         end = matches[idx + 1].start() if idx + 1 < len(matches) else len(text)
         body = text[start:end].strip()
-        chapters.append(ParsedChapter(idx + 1, title, body, len(body)))
+        # 跳过紧贴下一章、本身无正文的纯卷标行（如「第1卷\n第1章」）
+        if not body and re.match(
+            r"^第[ \t\u3000]*[0-9零一二三四五六七八九十百千万两〇]+[ \t\u3000]*卷(?:$|[ \t\u3000：:、·\-—（(\[【])",
+            title,
+        ):
+            continue
+        chapters.append(ParsedChapter(len(chapters) + 1, title, body, len(body)))
     return chapters
 
 
