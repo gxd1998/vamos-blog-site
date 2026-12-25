@@ -22,7 +22,7 @@
       @touchend="onTouchEnd"
       @click="onViewportClick"
     >
-      <div v-if="loading" class="h-full flex items-center justify-center text-xs font-serif-cn opacity-60">
+      <div v-if="loading && !chapter" class="h-full flex items-center justify-center text-xs font-serif-cn opacity-60">
         展卷加载中…
       </div>
 
@@ -43,17 +43,17 @@
         <p
           v-for="(para, idx) in paragraphs"
           :key="idx"
-          class="indent-[2em] mb-4 tracking-wide text-justify"
+          class="indent-[2em] tracking-wide text-justify"
+          :class="idx === paragraphs.length - 1 ? 'mb-0' : 'mb-4'"
           :style="{ fontSize: `${prefs.fontSize}px`, lineHeight: prefs.lineHeight }"
         >
-          {{ para }}
+          {{ para }}<span
+            v-if="idx === paragraphs.length - 1"
+            :ref="setEndMarker"
+            class="inline-block w-0 h-0 align-baseline"
+            aria-hidden="true"
+          />
         </p>
-
-        <div class="pt-4 pb-2 text-center text-xs opacity-50 font-serif-cn">
-          — 本回终 · 点击右侧续读下回 —
-        </div>
-        <!-- 精准定位最后一页的零宽锚点 -->
-        <span ref="endMarkerRef" class="inline-block w-px h-px align-bottom" aria-hidden="true" />
       </div>
 
       <!-- 首次使用三区点击指引蒙层 -->
@@ -640,14 +640,24 @@ const currentPage = ref(0)
 const totalPages = ref(1)
 const dragOffsetX = ref(0)
 const isSwiping = ref(false)
+const disableTransition = ref(false)
+const chapterSlideX = ref(0)
+const chapterOpacity = ref(1)
 const menuOpen = ref(false)
 const panelTab = ref<'' | 'style'>('')
 const edgeToast = ref('')
 const clock = ref('')
 const showTapHint = ref(false)
 
+const chapterCache = new Map<string, NovelChapterDetail>()
 let pendingPageTarget: 'first' | 'last' | number = 'first'
+let pendingTransitionDir: 'next' | 'prev' | 'none' = 'none'
+let loadSeq = 0
 let lastDayPaper = 'xuan'
+
+function setEndMarker(el: unknown) {
+  endMarkerRef.value = (el as HTMLElement | null) || null
+}
 
 const paperOptions = [
   { id: 'xuan', label: '宣纸暖白', short: '宣纸', swatch: '#f6f2e9' },
@@ -712,7 +722,7 @@ const pagedColumnsStyle = computed(() => {
   const w = vpWidth.value || 390
   const pad = pagePadX.value
   const colW = Math.max(200, w - pad * 2)
-  const translate = -(currentPage.value * w) + dragOffsetX.value
+  const translate = -(currentPage.value * w) + dragOffsetX.value + chapterSlideX.value
   return {
     width: `${w}px`,
     paddingLeft: `${pad}px`,
@@ -720,8 +730,12 @@ const pagedColumnsStyle = computed(() => {
     columnWidth: `${colW}px`,
     columnGap: `${pad * 2}px`,
     columnFill: 'auto' as const,
+    opacity: chapterOpacity.value,
     transform: `translate3d(${translate}px, 0, 0)`,
-    transition: isSwiping.value ? 'none' : 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1)',
+    transition:
+      isSwiping.value || disableTransition.value
+        ? 'none'
+        : 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease-out',
   }
 })
 
@@ -733,8 +747,12 @@ function setPref(key: 'mode' | 'paper' | 'eyeFilter' | 'fontSize' | 'lineHeight'
 
   // 仅切换纸色/日夜间/柔光滤镜不影响排版分页，无需重算页码
   if (prefs.mode === 'paged' && key !== 'paper' && key !== 'eyeFilter') {
+    disableTransition.value = true
     nextTick(() => {
       recalcPages(oldRatio)
+      requestAnimationFrame(() => {
+        disableTransition.value = false
+      })
     })
   }
 }
@@ -818,7 +836,7 @@ function nextPage() {
     currentPage.value += 1
     scheduleSaveProgress(chapter.value.chapter_index, currentPage.value)
   } else if (chapter.value.has_next) {
-    goChapter(chapter.value.chapter_index + 1, 'first')
+    goChapter(chapter.value.chapter_index + 1, 'first', 'next')
   } else {
     flashToast('已是最新一章末页')
   }
@@ -830,7 +848,7 @@ function prevPage() {
     currentPage.value -= 1
     scheduleSaveProgress(chapter.value.chapter_index, currentPage.value)
   } else if (chapter.value.has_prev) {
-    goChapter(chapter.value.chapter_index - 1, 'last')
+    goChapter(chapter.value.chapter_index - 1, 'last', 'prev')
   } else {
     flashToast('已是第一章首页')
   }
@@ -873,7 +891,12 @@ function onTouchMove(e: TouchEvent) {
 function onTouchEnd(e: TouchEvent) {
   if (!isSwiping.value) return
   const dx = dragOffsetX.value
+  const crossingNext = dx < -42 && currentPage.value >= totalPages.value - 1 && Boolean(chapter.value?.has_next)
+  const crossingPrev = dx > 42 && currentPage.value <= 0 && Boolean(chapter.value?.has_prev)
   isSwiping.value = false
+  if (crossingNext || crossingPrev) {
+    disableTransition.value = true
+  }
   dragOffsetX.value = 0
   if (touchMoved) {
     suppressClickUntil = Date.now() + 350
@@ -922,30 +945,111 @@ function onChapterSliderChange(e: Event) {
   }
 }
 
-async function loadChapter(idx: number) {
-  loading.value = true
-  try {
-    chapter.value = await api.novelChapterContent(bookId.value, idx)
-    document.title = `${chapter.value.title} · ${chapter.value.book_title}`
-  } finally {
-    loading.value = false
-  }
+function cacheKey(bid: string, idx: number) {
+  return `${bid}:${idx}`
+}
 
-  if (!chapter.value) return
-  if (prefs.mode === 'scroll') {
-    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })
-    api.novelSaveProgress(bookId.value, idx, 0).catch(() => {})
-  } else {
-    await nextTick()
-    requestAnimationFrame(() => {
-      recalcPages()
-      api.novelSaveProgress(bookId.value, idx, currentPage.value).catch(() => {})
-    })
+function prefetchAdjacent(bid: string, ch: NovelChapterDetail) {
+  const targets: number[] = []
+  if (ch.has_next) targets.push(ch.chapter_index + 1)
+  if (ch.has_prev) targets.push(ch.chapter_index - 1)
+  for (const t of targets) {
+    const k = cacheKey(bid, t)
+    if (!chapterCache.has(k)) {
+      api
+        .novelChapterContent(bid, t)
+        .then((data) => {
+          if (bookId.value !== bid) return
+          chapterCache.set(k, data)
+          if (chapterCache.size > 10) {
+            const firstKey = chapterCache.keys().next().value
+            if (firstKey) chapterCache.delete(firstKey)
+          }
+        })
+        .catch(() => {})
+    }
   }
 }
 
-function goChapter(idx: number, pageTarget: 'first' | 'last' | number = 'first') {
+async function loadChapter(idx: number) {
+  const bid = bookId.value
+  const seq = ++loadSeq
+  const dir = pendingTransitionDir
+  pendingTransitionDir = 'none'
+
+  const cached = chapterCache.get(cacheKey(bid, idx))
+  const isFirstLoad = !chapter.value
+
+  // 仅首次进入阅读页显示加载占位；翻页切章时保留当前页直至新章就绪，避免白屏跳动
+  if (!cached && isFirstLoad) {
+    loading.value = true
+  }
+
+  let data: NovelChapterDetail | null = null
+  try {
+    data = cached || (await api.novelChapterContent(bid, idx))
+    if (seq !== loadSeq) return
+    chapterCache.set(cacheKey(bid, idx), data)
+  } finally {
+    if (seq === loadSeq) {
+      loading.value = false
+    }
+  }
+
+  if (!data) return
+
+  if (prefs.mode === 'scroll') {
+    chapter.value = data
+    document.title = `${data.title} · ${data.book_title}`
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })
+    api.novelSaveProgress(bid, idx, 0).catch(() => {})
+    prefetchAdjacent(bid, data)
+    return
+  }
+
+  // 分页模式：关闭过渡动画原地排版并定位页码，随后以与普通翻页一致的手感平滑滑入
+  disableTransition.value = true
+  dragOffsetX.value = 0
+  chapter.value = data
+  document.title = `${data.title} · ${data.book_title}`
+
+  await nextTick()
+  if (seq !== loadSeq) return
+  recalcPages()
+
+  const w = vpWidth.value || viewportRef.value?.clientWidth || 390
+  if (dir === 'next') {
+    chapterSlideX.value = Math.round(w * 0.28)
+    chapterOpacity.value = 0.2
+  } else if (dir === 'prev') {
+    chapterSlideX.value = -Math.round(w * 0.28)
+    chapterOpacity.value = 0.2
+  } else {
+    chapterSlideX.value = 0
+    chapterOpacity.value = 1
+  }
+
+  await nextTick()
+  if (seq !== loadSeq) return
+  void contentRef.value?.offsetWidth
+  requestAnimationFrame(() => {
+    if (seq !== loadSeq) return
+    disableTransition.value = false
+    chapterSlideX.value = 0
+    chapterOpacity.value = 1
+  })
+
+  api.novelSaveProgress(bid, idx, currentPage.value).catch(() => {})
+  prefetchAdjacent(bid, data)
+}
+
+function goChapter(
+  idx: number,
+  pageTarget: 'first' | 'last' | number = 'first',
+  dir: 'next' | 'prev' | 'none' = 'none'
+) {
   pendingPageTarget = pageTarget
+  pendingTransitionDir = dir
   router.replace(`/novel/read/${bookId.value}/${idx}`)
 }
 
@@ -1029,7 +1133,11 @@ watch(
         if (viewportRef.value && !resizeObserver) {
           resizeObserver = new ResizeObserver(() => {
             const ratio = totalPages.value > 1 ? currentPage.value / (totalPages.value - 1) : 0
+            disableTransition.value = true
             recalcPages(ratio)
+            requestAnimationFrame(() => {
+              disableTransition.value = false
+            })
           })
           resizeObserver.observe(viewportRef.value)
         }
@@ -1049,8 +1157,12 @@ let isInitialRouteLoad = true
 
 watch(
   () => [route.params.bookId, route.params.chapter],
-  async ([bid, ch]) => {
+  async ([bid, ch], oldVal) => {
     if (!bid) return
+    if (oldVal && oldVal[0] && oldVal[0] !== bid) {
+      chapterCache.clear()
+      chapter.value = null
+    }
     if (ch) {
       const targetIdx = Number(ch)
       if (isInitialRouteLoad) {
