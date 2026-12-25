@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import httpx
@@ -23,9 +24,152 @@ DEFAULT_FALLBACK_CITY: dict[str, Any] = {
     "source": "fallback",
 }
 
+_CN_TZ = timezone(timedelta(hours=8))
+
+# 常用城市坐标预置，避免高频城市额外查一次 GeoAPI
+_KNOWN_CITY_COORDS: dict[str, tuple[str, str, str]] = {
+    "101180102": ("34.75", "112.98", "+08:00"),  # 巩义
+    "101180101": ("34.75", "113.66", "+08:00"),  # 郑州
+    "101010100": ("39.90", "116.41", "+08:00"),  # 北京
+    "101020100": ("31.23", "121.47", "+08:00"),  # 上海
+    "101210101": ("30.28", "120.15", "+08:00"),  # 杭州
+    "101280601": ("22.54", "114.05", "+08:00"),  # 深圳
+}
+
+_COMPASS_TO_CN: dict[str, str] = {
+    "n": "北风",
+    "nne": "东北风",
+    "ne": "东北风",
+    "ene": "东北风",
+    "e": "东风",
+    "ese": "东南风",
+    "se": "东南风",
+    "sse": "东南风",
+    "s": "南风",
+    "ssw": "西南风",
+    "sw": "西南风",
+    "wsw": "西南风",
+    "w": "西风",
+    "wnw": "西北风",
+    "nw": "西北风",
+    "nnw": "西北风",
+}
+
+_ALERT_COLOR_TO_LEVEL: dict[str, str] = {
+    "white": "白色",
+    "blue": "蓝色",
+    "yellow": "黄色",
+    "orange": "橙色",
+    "red": "红色",
+}
+
+
+def _parse_utc_offset(offset_str: str | None) -> tuple[timezone, str]:
+    s = (offset_str or "+08:00").strip()
+    try:
+        sign = -1 if s.startswith("-") else 1
+        body = s.lstrip("+-")
+        hh, mm = body.split(":", 1)
+        delta = timedelta(hours=int(hh), minutes=int(mm)) * sign
+        norm = f"{'-' if sign < 0 else '+'}{int(hh):02d}:{int(mm):02d}"
+        return timezone(delta), norm
+    except Exception:
+        return _CN_TZ, "+08:00"
+
+
+def _to_local_dt(iso_str: str | None, tz: timezone) -> datetime | None:
+    if not iso_str:
+        return None
+    try:
+        raw = iso_str.strip()
+        if raw.endswith("Z"):
+            raw = raw[:-1] + "+00:00"
+        dt = datetime.fromisoformat(raw)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(tz)
+    except Exception:
+        return None
+
+
+def _to_local_iso(iso_str: str | None, tz: timezone, offset_str: str) -> str:
+    dt = _to_local_dt(iso_str, tz)
+    if dt is None:
+        return iso_str or ""
+    return f"{dt.strftime('%Y-%m-%dT%H:%M')}{offset_str}"
+
+
+def _to_local_hhmm(iso_str: str | None, tz: timezone) -> str:
+    dt = _to_local_dt(iso_str, tz)
+    return dt.strftime("%H:%M") if dt else ""
+
+
+def _to_local_date(iso_str: str | None, tz: timezone) -> str:
+    dt = _to_local_dt(iso_str, tz)
+    return dt.strftime("%Y-%m-%d") if dt else ""
+
+
+def _num_val(obj: Any) -> float | None:
+    if isinstance(obj, dict):
+        obj = obj.get("value")
+    if obj is None or obj == "":
+        return None
+    try:
+        return float(obj)
+    except (TypeError, ValueError):
+        return None
+
+
+def _round_str(obj: Any, default: str = "--") -> str:
+    val = _num_val(obj)
+    return str(round(val)) if val is not None else default
+
+
+def _frac_pct_str(val: Any, default: str = "0") -> str:
+    v = _num_val(val)
+    if v is None:
+        return default
+    pct = round(v * 100) if v <= 1.0 else round(v)
+    return str(max(0, min(100, pct)))
+
+
+def _wind_dir_cn(wind: dict[str, Any] | None) -> str:
+    if not isinstance(wind, dict):
+        return "微风"
+    d = wind.get("direction") or {}
+    if isinstance(d, dict):
+        compass = str(d.get("compass") or "").strip().lower()
+        if compass in _COMPASS_TO_CN:
+            return _COMPASS_TO_CN[compass]
+        deg = _num_val(d.get("degree"))
+        if deg is not None:
+            dirs = ["北风", "东北风", "东风", "东南风", "南风", "西南风", "西风", "西北风"]
+            return dirs[int(((deg % 360) + 22.5) // 45) % 8]
+    return "微风"
+
+
+def _vis_km_str(vis_obj: Any) -> str:
+    val = _num_val(vis_obj)
+    if val is None:
+        return "--"
+    unit = str(vis_obj.get("unit") or "").lower() if isinstance(vis_obj, dict) else ""
+    if unit == "m":
+        return str(round(val / 1000.0))
+    return str(round(val))
+
+
+def _wind_speed_kmh_str(speed_obj: Any) -> str:
+    val = _num_val(speed_obj)
+    if val is None:
+        return "0"
+    unit = str(speed_obj.get("unit") or "").lower() if isinstance(speed_obj, dict) else ""
+    if unit == "m/s":
+        return str(round(val * 3.6))
+    return str(round(val))
+
 
 class WeatherService:
-    """和风天气 + AI 天气总结服务（兼容旧版及安卓 App 返回格式）。"""
+    """和风天气（已升级预报 v1 + 预警 v1）+ AI 天气总结服务（兼容网页端及安卓 App 返回格式）。"""
 
     def __init__(self) -> None:
         self._client = httpx.AsyncClient(timeout=10.0)
@@ -41,6 +185,7 @@ class WeatherService:
         return base_url, settings.qweather_api_key
 
     async def _call_qweather(self, path: str, params: dict[str, Any]) -> dict[str, Any]:
+        """调用和风 v7 / geo v2 风格接口（响应含 code=200）。"""
         base_url, api_key = self._require_qweather()
         url = f"{base_url}{path}"
         try:
@@ -71,33 +216,239 @@ class WeatherService:
             )
         return data
 
+    async def _call_qweather_v1(
+        self, path: str, params: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """调用和风新版 v1 接口（/weather/v1/*、/weatheralert/v1/*，成功无 code 字段）。"""
+        base_url, api_key = self._require_qweather()
+        url = f"{base_url}{path}"
+        q = {"lang": "zh", **(params or {})}
+        try:
+            resp = await self._client.get(
+                url,
+                params=q,
+                headers={"X-QW-Api-Key": api_key},
+            )
+        except httpx.HTTPError as exc:
+            logger.warning("QWeather v1 请求异常 (%s): %s", path, exc)
+            raise HTTPException(status_code=502, detail="和风天气 v1 接口请求失败") from exc
+
+        try:
+            data = resp.json()
+        except ValueError as exc:
+            raise HTTPException(status_code=502, detail="和风天气 v1 响应格式异常") from exc
+
+        if resp.status_code >= 400 or (isinstance(data, dict) and data.get("error")):
+            err = data.get("error") if isinstance(data, dict) else {}
+            err = err if isinstance(err, dict) else {}
+            raise HTTPException(
+                status_code=502,
+                detail=f"和风天气 v1 接口错误 status={err.get('status') or resp.status_code} detail={err.get('detail') or err.get('title') or ''}",
+            )
+        return data
+
+    async def _resolve_coords(self, location: str) -> tuple[str, str, timezone, str]:
+        """将城市 ID 或 'lon,lat' 解析为 v1 路径所需的 (lat, lon, tz, utcOffset)。"""
+        loc = location.strip()
+        if "," in loc:
+            parts = [p.strip() for p in loc.split(",", 1)]
+            try:
+                lon_f, lat_f = float(parts[0]), float(parts[1])
+                lat_s, lon_s = f"{lat_f:.2f}", f"{lon_f:.2f}"
+                cached = app_cache.get(f"weather:qweather:coords:{loc}")
+                offset = cached[2] if cached else "+08:00"
+                tz, norm = _parse_utc_offset(offset)
+                return lat_s, lon_s, tz, norm
+            except ValueError:
+                pass
+
+        cache_key = f"weather:qweather:coords:{loc}"
+        cached = app_cache.get(cache_key)
+        if cached is not None:
+            lat_s, lon_s, offset = cached
+            tz, norm = _parse_utc_offset(offset)
+            return lat_s, lon_s, tz, norm
+
+        if loc in _KNOWN_CITY_COORDS:
+            lat_s, lon_s, offset = _KNOWN_CITY_COORDS[loc]
+            tz, norm = _parse_utc_offset(offset)
+            return lat_s, lon_s, tz, norm
+
+        cities = await self.search_city(loc)
+        if not cities:
+            raise HTTPException(status_code=404, detail=f"未找到城市坐标: {loc}")
+        top = cities[0]
+        lat_s = f"{float(top['lat']):.2f}"
+        lon_s = f"{float(top['lon']):.2f}"
+        offset = str(top.get("utcOffset") or "+08:00")
+        app_cache.set(cache_key, (lat_s, lon_s, offset), 604800)
+        tz, norm = _parse_utc_offset(offset)
+        return lat_s, lon_s, tz, norm
+
+    @staticmethod
+    def _map_current_v1(raw: dict[str, Any], tz: timezone, offset_str: str) -> tuple[dict[str, Any], str]:
+        cond = raw.get("condition") or {}
+        wind = raw.get("wind") or {}
+        precip = raw.get("precipitation") or {}
+        obs_iso = _to_local_iso(raw.get("validTime"), tz, offset_str)
+        now_mapped = {
+            "obsTime": obs_iso,
+            "temp": _round_str(raw.get("temperature")),
+            "feelsLike": _round_str(raw.get("feelsLike")),
+            "icon": str(cond.get("code") or "100"),
+            "text": str(cond.get("text") or ""),
+            "wind360": str(round(_num_val((wind.get("direction") or {}).get("degree")) or 0)),
+            "windDir": _wind_dir_cn(wind),
+            "windScale": str(wind.get("scale") if wind.get("scale") is not None else "0"),
+            "windSpeed": _wind_speed_kmh_str(wind.get("speed")),
+            "humidity": _frac_pct_str(raw.get("humidity"), "--"),
+            "precip": str(_num_val(precip.get("amount")) or 0),
+            "pressure": _round_str(raw.get("pressure")),
+            "vis": _vis_km_str(raw.get("visibility")),
+            "cloud": _frac_pct_str(raw.get("cloudCover"), "0"),
+            "dew": _round_str(raw.get("dewPoint")),
+        }
+        return now_mapped, obs_iso
+
+    @staticmethod
+    def _map_daily_v1(days: list[dict[str, Any]], tz: timezone) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        for d in days:
+            astro = d.get("astro") or {}
+            daytime = d.get("daytime") or {}
+            nighttime = d.get("nighttime") or {}
+            day_cond = daytime.get("condition") or {}
+            night_cond = nighttime.get("condition") or {}
+            day_wind = daytime.get("wind") or {}
+            night_wind = nighttime.get("wind") or {}
+            day_precip = daytime.get("precipitation") or {}
+
+            out.append(
+                {
+                    "fxDate": _to_local_date(d.get("forecastStartTime"), tz),
+                    "sunrise": _to_local_hhmm(astro.get("sunrise"), tz),
+                    "sunset": _to_local_hhmm(astro.get("sunset"), tz),
+                    "moonrise": _to_local_hhmm(astro.get("moonrise"), tz),
+                    "moonset": _to_local_hhmm(astro.get("moonset"), tz),
+                    "moonPhase": str(astro.get("moonPhase") or ""),
+                    "tempMax": _round_str(d.get("temperatureMax")),
+                    "tempMin": _round_str(d.get("temperatureMin")),
+                    "iconDay": str(day_cond.get("code") or "100"),
+                    "textDay": str(day_cond.get("text") or ""),
+                    "iconNight": str(night_cond.get("code") or day_cond.get("code") or "150"),
+                    "textNight": str(night_cond.get("text") or day_cond.get("text") or ""),
+                    "windDirDay": _wind_dir_cn(day_wind),
+                    "windScaleDay": str(day_wind.get("scale") if day_wind.get("scale") is not None else "0"),
+                    "windSpeedDay": _wind_speed_kmh_str(day_wind.get("speed")),
+                    "windDirNight": _wind_dir_cn(night_wind),
+                    "windScaleNight": str(night_wind.get("scale") if night_wind.get("scale") is not None else "0"),
+                    "humidity": _frac_pct_str(daytime.get("humidity"), "--"),
+                    "precip": str(_num_val(day_precip.get("amount")) or 0),
+                    "pop": _frac_pct_str(day_precip.get("probability"), "0"),
+                    "uvIndex": _round_str(d.get("uvIndexMax"), "0"),
+                }
+            )
+        return out
+
+    @staticmethod
+    def _map_hourly_v1(hours: list[dict[str, Any]], tz: timezone, offset_str: str) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        for h in hours:
+            cond = h.get("condition") or {}
+            wind = h.get("wind") or {}
+            precip = h.get("precipitation") or {}
+            out.append(
+                {
+                    "fxTime": _to_local_iso(h.get("forecastTime"), tz, offset_str),
+                    "temp": _round_str(h.get("temperature")),
+                    "icon": str(cond.get("code") or "100"),
+                    "text": str(cond.get("text") or ""),
+                    "wind360": str(round(_num_val((wind.get("direction") or {}).get("degree")) or 0)),
+                    "windDir": _wind_dir_cn(wind),
+                    "windScale": str(wind.get("scale") if wind.get("scale") is not None else "0"),
+                    "windSpeed": _wind_speed_kmh_str(wind.get("speed")),
+                    "humidity": _frac_pct_str(h.get("humidity"), "--"),
+                    "pop": _frac_pct_str(precip.get("probability"), "0"),
+                    "precip": str(_num_val(precip.get("amount")) or 0),
+                    "pressure": _round_str(h.get("pressure")),
+                    "cloud": _frac_pct_str(h.get("cloudCover"), "0"),
+                    "dew": _round_str(h.get("dewPoint")),
+                }
+            )
+        return out
+
+    @staticmethod
+    def _map_alerts_v1(alerts: list[dict[str, Any]], tz: timezone, offset_str: str) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        for a in alerts:
+            msg_code = str((a.get("messageType") or {}).get("code") or "").lower()
+            if msg_code == "cancel":
+                continue
+            ev = a.get("eventType") or {}
+            color = a.get("color") or {}
+            color_code = str(color.get("code") or "").lower()
+            text = str(a.get("description") or "").strip()
+            instr = str(a.get("instruction") or "").strip()
+            if not text:
+                text = instr
+            out.append(
+                {
+                    "id": str(a.get("id") or ""),
+                    "sender": str(a.get("senderName") or ""),
+                    "pubTime": _to_local_iso(a.get("issuedTime"), tz, offset_str),
+                    "title": str(a.get("headline") or f"{ev.get('name', '')}预警"),
+                    "startTime": _to_local_iso(a.get("onsetTime") or a.get("effectiveTime"), tz, offset_str),
+                    "endTime": _to_local_iso(a.get("expireTime"), tz, offset_str),
+                    "status": "active",
+                    "level": _ALERT_COLOR_TO_LEVEL.get(color_code, color_code),
+                    "severity": str(a.get("severity") or ""),
+                    "severityColor": color_code.capitalize(),
+                    "type": str(ev.get("code") or a.get("icon") or ""),
+                    "typeName": str(ev.get("name") or ""),
+                    "text": text,
+                }
+            )
+        return out
+
     async def get_weather(self, location: str) -> dict[str, Any]:
-        cache_key = f"weather:qweather:all:{location}"
+        cache_key = f"weather:qweather:all:v1:{location}"
         cached = app_cache.get(cache_key)
         if cached is not None:
             return cached
 
-        now_data = await self._call_qweather("/v7/weather/now", {"location": location})
-        daily_data = await self._call_qweather("/v7/weather/15d", {"location": location})
+        lat, lon, tz, offset_str = await self._resolve_coords(location)
+        now_raw, daily_raw = await asyncio.gather(
+            self._call_qweather_v1(f"/weather/v1/current/{lat}/{lon}"),
+            self._call_qweather_v1(f"/weather/v1/daily/{lat}/{lon}", {"days": 15}),
+        )
+
+        now_mapped, update_iso = self._map_current_v1(now_raw, tz, offset_str)
+        daily_mapped = self._map_daily_v1(daily_raw.get("days") or [], tz)
 
         result = {
-            "now": now_data.get("now"),
-            "daily": daily_data.get("daily"),
-            "updateTime": now_data.get("updateTime"),
+            "now": now_mapped,
+            "daily": daily_mapped,
+            "updateTime": update_iso or datetime.now(tz).strftime(f"%Y-%m-%dT%H:%M{offset_str}"),
         }
         app_cache.set(cache_key, result, get_settings().weather_cache_ttl)
+        # 同时写旧缓存键，供 get_minutely 的 AI 总结读取实时天气
+        app_cache.set(f"weather:qweather:all:{location}", result, get_settings().weather_cache_ttl)
         return result
 
     async def get_hourly(self, location: str) -> dict[str, Any]:
-        cache_key = f"weather:qweather:hourly:{location}"
+        cache_key = f"weather:qweather:hourly:v1:{location}"
         cached = app_cache.get(cache_key)
         if cached is not None:
             return cached
 
-        hourly_data = await self._call_qweather("/v7/weather/24h", {"location": location})
+        lat, lon, tz, offset_str = await self._resolve_coords(location)
+        hourly_raw = await self._call_qweather_v1(
+            f"/weather/v1/hourly/{lat}/{lon}", {"hours": 24}
+        )
+        hourly_mapped = self._map_hourly_v1(hourly_raw.get("hours") or [], tz, offset_str)
         result = {
-            "hourly": hourly_data.get("hourly"),
-            "updateTime": hourly_data.get("updateTime"),
+            "hourly": hourly_mapped,
+            "updateTime": datetime.now(tz).strftime(f"%Y-%m-%dT%H:%M{offset_str}"),
         }
         app_cache.set(cache_key, result, get_settings().weather_cache_ttl)
         return result
@@ -201,15 +552,18 @@ class WeatherService:
         return result
 
     async def get_warnings(self, location: str) -> dict[str, Any]:
-        cache_key = f"weather:qweather:warnings:{location}"
+        cache_key = f"weather:qweather:warnings:v1:{location}"
         cached = app_cache.get(cache_key)
         if cached is not None:
             return cached
 
-        warning_data = await self._call_qweather("/v7/warning/now", {"location": location})
+        lat, lon, tz, offset_str = await self._resolve_coords(location)
+        alert_raw = await self._call_qweather_v1(f"/weatheralert/v1/current/{lat}/{lon}")
+        alerts = alert_raw.get("alerts") or []
+        warnings_mapped = self._map_alerts_v1(alerts, tz, offset_str)
         result = {
-            "warnings": warning_data.get("warning"),
-            "updateTime": warning_data.get("updateTime"),
+            "warnings": warnings_mapped,
+            "updateTime": datetime.now(tz).strftime(f"%Y-%m-%dT%H:%M{offset_str}"),
         }
         app_cache.set(cache_key, result, 600)
         return result
@@ -261,6 +615,17 @@ class WeatherService:
         cities = geo.get("location") or []
         if cities:
             app_cache.set(cache_key, cities, 86400)
+            for c in cities:
+                cid = str(c.get("id") or "")
+                if cid and c.get("lat") and c.get("lon"):
+                    try:
+                        app_cache.set(
+                            f"weather:qweather:coords:{cid}",
+                            (f"{float(c['lat']):.2f}", f"{float(c['lon']):.2f}", str(c.get("utcOffset") or "+08:00")),
+                            604800,
+                        )
+                    except (TypeError, ValueError):
+                        pass
         return cities
 
     @staticmethod
