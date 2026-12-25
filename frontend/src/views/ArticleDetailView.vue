@@ -88,6 +88,7 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <router-link
                 v-if="article.prev"
+                replace
                 :to="`/article/${article.prev.id}`"
                 class="p-3.5 rounded-sm border transition hover:border-[var(--seal-red)]"
                 style="border-color: var(--line-hair);"
@@ -101,6 +102,7 @@
 
               <router-link
                 v-if="article.next"
+                replace
                 :to="`/article/${article.next.id}`"
                 class="p-3.5 rounded-sm border text-right transition hover:border-[var(--seal-red)]"
                 style="border-color: var(--line-hair);"

@@ -6,7 +6,7 @@
     <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
       <!-- 左侧：朱砂方印 + 站名 + 超宽屏天气徽章 -->
       <div class="flex items-center gap-3 shrink-0">
-        <router-link to="/" class="flex items-center gap-2.5 group shrink-0 whitespace-nowrap">
+        <a href="/" @click.prevent="goNav('/')" class="flex items-center gap-2.5 group shrink-0 whitespace-nowrap">
           <span
             class="ink-seal w-8 h-8 rounded-[4px] flex items-center justify-center font-serif-cn font-bold text-xs transition-transform duration-200 group-hover:scale-105 shrink-0"
           >
@@ -20,11 +20,12 @@
               Vamos · Ink & Notes
             </div>
           </div>
-        </router-link>
+        </a>
 
         <!-- 紧凑天气徽章（超宽屏展示，避免挤压主导航） -->
-        <router-link
-          to="/weather"
+        <a
+          href="/weather"
+          @click.prevent="goNav('/weather')"
           v-if="weatherBrief"
           class="hidden 2xl:inline-flex items-center gap-1.5 ml-1 px-2.5 py-1 rounded-full text-xs border transition hover:border-[var(--line-strong)] whitespace-nowrap shrink-0"
           style="border-color: var(--line-hair); color: var(--ink-secondary);"
@@ -34,15 +35,16 @@
           <span>{{ weatherBrief.city }}</span>
           <span class="font-mono-num font-medium text-[var(--ink-primary)]">{{ weatherBrief.temp }}°</span>
           <span class="text-[var(--ink-muted)]">{{ weatherBrief.text }}</span>
-        </router-link>
+        </a>
       </div>
 
       <!-- 中部：雅致单行导航（强制不折行） -->
       <nav class="hidden md:flex items-center gap-4 lg:gap-6 text-sm font-serif-cn tracking-widest shrink-0">
-        <router-link
+        <a
           v-for="item in navItems"
           :key="item.to"
-          :to="item.to"
+          :href="item.to"
+          @click.prevent="goNav(item.to)"
           class="relative py-1 whitespace-nowrap shrink-0 transition-colors"
           :class="isActive(item.to) ? 'text-[var(--seal-red)] font-semibold' : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'"
         >
@@ -51,21 +53,22 @@
             v-if="isActive(item.to)"
             class="absolute left-0 right-0 -bottom-[19px] h-[2px] bg-[var(--seal-red)]"
           />
-        </router-link>
+        </a>
       </nav>
 
       <!-- 右侧操作区（强制单行紧凑） -->
       <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
         <!-- 实时时钟（超宽屏显示） -->
-        <router-link
-          to="/calendar"
+        <a
+          href="/calendar"
+          @click.prevent="goNav('/calendar')"
           class="hidden 2xl:inline-flex items-center gap-1.5 px-2 py-1 text-xs font-mono-num text-[var(--ink-muted)] hover:text-[var(--ink-primary)] transition whitespace-nowrap shrink-0"
           :title="`${lunarToday.yearCN} ${lunarToday.full}`"
         >
           <span class="font-serif-cn">{{ lunarToday.full }}</span>
           <span class="opacity-40">·</span>
           <span>{{ clock }}</span>
-        </router-link>
+        </a>
 
         <!-- ⌘K 搜索按钮 -->
         <button
@@ -105,19 +108,21 @@
         </button>
 
         <!-- 器物架（登录可见） -->
-        <router-link
+        <a
           v-if="isAdmin"
-          to="/homelab"
+          href="/homelab"
+          @click.prevent="goNav('/homelab')"
           class="p-2 rounded-md border transition hover:border-[var(--celadon)] text-[var(--ink-secondary)] shrink-0"
           style="border-color: var(--line-hair);"
           title="器物架 · 私人 Homelab 导航与探针"
         >
           <Server class="w-4 h-4 text-[var(--celadon)]" />
-        </router-link>
+        </a>
 
         <!-- 笔墨台（个人管理入口） -->
-        <router-link
-          to="/admin"
+        <a
+          href="/admin"
+          @click.prevent="goNav('/admin')"
           class="relative p-2 rounded-md border transition hover:border-[var(--line-strong)] text-[var(--ink-secondary)] shrink-0"
           style="border-color: var(--line-hair);"
           title="笔墨台 · 管理与导入"
@@ -127,7 +132,7 @@
             v-if="isAdmin"
             class="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-[var(--seal-red)]"
           />
-        </router-link>
+        </a>
 
         <!-- 移动端菜单按钮 -->
         <button
@@ -149,24 +154,24 @@
       class="md:hidden border-t px-4 py-3 space-y-1"
       style="background: var(--bg-card-solid); border-color: var(--line-hair);"
     >
-      <router-link
+      <a
         v-for="item in navItems"
         :key="item.to"
-        :to="item.to"
-        @click="mobileOpen = false"
+        :href="item.to"
+        @click.prevent="goNav(item.to)"
         class="block px-3 py-2 rounded-md font-serif-cn text-sm tracking-widest"
         :class="isActive(item.to) ? 'text-[var(--seal-red)] bg-[var(--seal-red-soft)] font-semibold' : 'text-[var(--ink-secondary)]'"
       >
         {{ item.label }}
-      </router-link>
-      <router-link
+      </a>
+      <a
         v-if="isAdmin"
-        to="/homelab"
-        @click="mobileOpen = false"
+        href="/homelab"
+        @click.prevent="goNav('/homelab')"
         class="block px-3 py-2 rounded-md font-serif-cn text-sm tracking-widest text-[var(--celadon)]"
       >
         器物架
-      </router-link>
+      </a>
     </div>
   </header>
 </template>
@@ -176,6 +181,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { CloudSun, Feather, Menu, Moon, Palette, Search, Server, Sun, X } from 'lucide-vue-next'
 import { api } from '@/api'
+import { navigateTopLevel } from '@/router'
 import { getLunarDetail } from '@/utils/lunar'
 import { isDark, toggleTheme } from '@/utils/theme'
 import { resolveDefaultCity } from '@/utils/weatherCity'
@@ -202,6 +208,11 @@ const navItems = [
 function isActive(path: string) {
   if (path === '/') return route.path === '/'
   return route.path.startsWith(path)
+}
+
+function goNav(path: string) {
+  mobileOpen.value = false
+  navigateTopLevel(path)
 }
 
 function tickClock() {

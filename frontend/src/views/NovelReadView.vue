@@ -123,13 +123,14 @@
         }"
         @click.stop
       >
-        <router-link
-          :to="`/novel/book/${bookId}`"
-          class="inline-flex items-center gap-1.5 text-sm font-serif-cn shrink-0"
+        <button
+          type="button"
+          @click="goBookDetail"
+          class="inline-flex items-center gap-1.5 text-sm font-serif-cn shrink-0 cursor-pointer"
         >
           <ArrowLeft class="w-4 h-4" />
           <span>书目</span>
-        </router-link>
+        </button>
 
         <div class="text-xs font-serif-cn font-semibold truncate text-center flex-1">
           {{ chapter?.book_title }}
@@ -386,9 +387,9 @@
         style="border-color: var(--line-hair);"
       >
         <div class="flex items-center gap-2 min-w-0">
-          <router-link :to="`/novel/book/${bookId}`" class="hover:text-[var(--seal-red)] font-serif-cn shrink-0">
+          <button type="button" @click="goBookDetail" class="hover:text-[var(--seal-red)] font-serif-cn shrink-0 cursor-pointer">
             ← {{ chapter?.book_title || '返回目录' }}
-          </router-link>
+          </button>
           <span v-if="chapter" class="opacity-40">/</span>
           <span v-if="chapter" class="font-mono-num opacity-70 shrink-0">
             {{ chapter.chapter_index }} / {{ chapter.total_chapters }}
@@ -945,7 +946,17 @@ async function loadChapter(idx: number) {
 
 function goChapter(idx: number, pageTarget: 'first' | 'last' | number = 'first') {
   pendingPageTarget = pageTarget
-  router.push(`/novel/read/${bookId.value}/${idx}`)
+  router.replace(`/novel/read/${bookId.value}/${idx}`)
+}
+
+function goBookDetail() {
+  const detailPath = `/novel/book/${bookId.value}`
+  const backPath = String(window.history.state?.back || '')
+  if (backPath === detailPath || backPath.startsWith(`${detailPath}?`)) {
+    router.back()
+  } else {
+    router.replace(detailPath)
+  }
 }
 
 async function openCatalog() {

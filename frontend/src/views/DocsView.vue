@@ -178,7 +178,7 @@ async function loadDoc(id: number) {
 
 function openDoc(id: number) {
   drawerOpen.value = false
-  router.push(`/docs/${id}`)
+  router.replace(`/docs/${id}`)
 }
 
 watch(

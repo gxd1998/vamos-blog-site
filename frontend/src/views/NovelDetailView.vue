@@ -149,12 +149,13 @@ const bookId = computed(() => String(route.params.bookId || ''))
 const fromSearch = computed(() => route.query.from === 'search')
 
 function goBack() {
-  if (fromSearch.value && window.history.length > 1) {
+  const backPath = String(window.history.state?.back || '')
+  if (backPath === '/novel' || backPath.startsWith('/novel?')) {
     router.back()
   } else if (fromSearch.value) {
-    router.push({ path: '/novel', query: { tab: 'search' } })
+    router.replace({ path: '/novel', query: { tab: 'search' } })
   } else {
-    router.push('/novel')
+    router.replace('/novel')
   }
 }
 
@@ -208,7 +209,7 @@ async function reparse() {
 async function removeBook() {
   if (!window.confirm(`确认从书架移除《${book.value?.title}》？`)) return
   await api.novelDeleteBook(bookId.value)
-  router.push('/novel')
+  goBack()
 }
 
 onMounted(async () => {

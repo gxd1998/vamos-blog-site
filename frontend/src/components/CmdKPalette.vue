@@ -88,6 +88,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Search } from 'lucide-vue-next'
 import { api, type ArticleItem } from '@/api'
+import { isTopLevelPath, navigateTopLevel } from '@/router'
 
 const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{ (e: 'close'): void }>()
@@ -152,6 +153,10 @@ watch(query, () => {
 
 function go(path: string) {
   emit('close')
-  router.push(path)
+  if (isTopLevelPath(path)) {
+    navigateTopLevel(path)
+  } else {
+    router.push(path)
+  }
 }
 </script>
